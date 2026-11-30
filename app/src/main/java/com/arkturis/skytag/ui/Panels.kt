@@ -2,36 +2,39 @@ package com.arkturis.skytag.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.arkturis.skytag.Settings
 import com.arkturis.skytag.data.Aircraft
@@ -39,124 +42,123 @@ import com.arkturis.skytag.geo.Enu
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Details for the tapped aircraft. A card rather than a modal sheet, so the camera view stays usable. */
+/** Inset window for the selected target, styled like a G1000 traffic/info window. Not modal, so the view stays live. */
 @Composable
-fun DetailsCard(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit) {
+fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val c = LocalPfd.current
     val ctx = LocalContext.current
-    val maxH = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        modifier = Modifier.fillMaxWidth().heightIn(max = maxH),
-    ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(ac.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Highlight)
-                    val sub = listOfNotNull(
-                        ac.typeDescription ?: ac.typeCode,
-                        ac.operator,
-                    ).joinToString(" · ")
-                    if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium)
-                }
-                TextButton(onClick = onClose) { Text("Close") }
-            }
+    val maxH = (LocalConfiguration.current.screenHeightDp * 0.42f).dp
+    Column(modifier.fillMaxWidth().heightIn(max = maxH).pfdPanel(c, highlight = c.selected)) {
+        // Title bar
+        Row(
+            Modifier.fillMaxWidth().background(c.border.copy(alpha = 0.35f)).padding(start = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("TARGET", style = pfdText(11, c.text, bold = false))
+            Spacer(Modifier.width(8.dp))
+            Text(ac.label, style = pfdText(17, trafficColor(ac, true, c)), modifier = Modifier.weight(1f))
+            Softkey("CLR", Modifier.width(64.dp), onClick = onClose)
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp)) {
+            val sub = listOfNotNull(ac.typeDescription ?: ac.typeCode, ac.operator).joinToString(" · ")
+            if (sub.isNotEmpty()) Text(sub.uppercase(), style = pfdText(12, c.text, bold = false))
             val emergency = when {
-                ac.squawk == "7700" || ac.emergency == "general" -> "Emergency (7700)"
-                ac.squawk == "7600" || ac.emergency == "nordo" -> "Radio failure (7600)"
-                ac.squawk == "7500" || ac.emergency == "unlawful" -> "Unlawful interference (7500)"
-                ac.emergency != null -> "Emergency: ${ac.emergency}"
+                ac.squawk == "7700" || ac.emergency == "general" -> "EMERGENCY 7700"
+                ac.squawk == "7600" || ac.emergency == "nordo" -> "RADIO FAILURE 7600"
+                ac.squawk == "7500" || ac.emergency == "unlawful" -> "UNLAWFUL INTERFERENCE 7500"
+                ac.emergency != null -> "EMERGENCY ${ac.emergency.uppercase()}"
                 else -> null
             }
-            if (emergency != null) Text(emergency, color = Alert, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.padding(4.dp))
-
-            if (enu != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Big("Distance", Fmt.distNm(enu.groundDistM))
-                    Big("Direction", "${Fmt.cardinal(enu.bearingDeg)} ${Fmt.deg(enu.bearingDeg)}")
-                    Big("Elevation", Fmt.elev(enu.elevationDeg))
-                }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color.White.copy(alpha = 0.15f))
+            if (emergency != null) {
+                Text(emergency, style = pfdText(13, Color.Black), modifier = Modifier.padding(top = 4.dp).background(c.warning).padding(horizontal = 6.dp, vertical = 2.dp))
             }
-            InfoRow("Altitude", if (ac.onGround) "On the ground" else Fmt.alt(ac.altBaroFt ?: ac.altGeomFt))
-            if (ac.altGeomFt != null && ac.altBaroFt != null && !ac.onGround) InfoRow("GPS altitude", Fmt.alt(ac.altGeomFt))
-            InfoRow("Vertical", Fmt.vrate(ac.verticalRateFpm))
-            InfoRow("Ground speed", Fmt.speed(ac.groundSpeedKt))
-            InfoRow("Track", ac.trackDeg?.let { "${Fmt.deg(it)} (${Fmt.cardinal(it)})" } ?: "—")
-            InfoRow("Registration", ac.registration ?: "—")
-            InfoRow("Type code", ac.typeCode ?: "—")
-            ac.year?.let { InfoRow("Built", it) }
-            InfoRow("Squawk", ac.squawk ?: "—")
-            InfoRow("ICAO address", ac.hex.uppercase(Locale.US))
-            InfoRow("Position from", Fmt.source(ac.source))
-            InfoRow("Data age", "${((nowMs - ac.positionTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)} s")
-            if (ac.military) InfoRow("Flag", "Military")
-            TextButton(onClick = {
+            if (enu != null) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    BigField("DIST", Fmt.distShort(enu.groundDistM))
+                    BigField("AZ", Fmt.azLabel(enu.bearingDeg.roundToInt()).let { if (it.first().isDigit()) "$it°" else "$it ${Fmt.deg(enu.bearingDeg)}" })
+                    BigField("EL", Fmt.elLabel(enu.elevationDeg.roundToInt()) + "°")
+                }
+            }
+            DataRow("ALT", if (ac.onGround) "GROUND" else Fmt.alt(ac.altBaroFt ?: ac.altGeomFt))
+            if (ac.altGeomFt != null && ac.altBaroFt != null && !ac.onGround) DataRow("GPS ALT", Fmt.alt(ac.altGeomFt))
+            DataRow("VS", Fmt.vrate(ac.verticalRateFpm).uppercase())
+            DataRow("GS", Fmt.speed(ac.groundSpeedKt).uppercase())
+            DataRow("TRK", ac.trackDeg?.let { "${Fmt.deg(it)} ${Fmt.cardinal(it)}" } ?: "---")
+            DataRow("REG", ac.registration ?: "---")
+            DataRow("TYPE", ac.typeCode ?: "---")
+            ac.year?.let { DataRow("BUILT", it) }
+            DataRow("SQK", ac.squawk ?: "---")
+            DataRow("ICAO", ac.hex.uppercase(Locale.US))
+            DataRow("SRC", Fmt.source(ac.source).uppercase())
+            DataRow("AGE", "${((nowMs - ac.positionTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)}S")
+            if (ac.military) DataRow("FLAG", "MILITARY")
+            Spacer(Modifier.height(6.dp))
+            Softkey("TRACK ON GLOBE.ADSB.LOL", Modifier.fillMaxWidth()) {
                 // Opens the public tracker for this aircraft only. The link carries the aircraft's
                 // ICAO address, never the user's location.
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://globe.adsb.lol/?icao=${ac.hex}")))
-            }) { Text("Track on globe.adsb.lol") }
+            }
         }
     }
 }
 
 @Composable
-private fun Big(label: String, value: String) {
+private fun BigField(label: String, value: String) {
+    val c = LocalPfd.current
     Column {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
-        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(label, style = pfdText(10, c.text, bold = false))
+        Text(value, style = pfdText(18, c.value))
     }
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, Modifier.width(130.dp), color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+private fun DataRow(label: String, value: String) {
+    val c = LocalPfd.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(72.dp), style = pfdText(12, c.text, bold = false))
+        Text(value, style = pfdText(14, c.value))
     }
 }
 
+/** Nearest-traffic list, laid out like a G1000 NRST page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text(
-            "Nearby aircraft",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        )
-        Text(
-            "Pick one and an arrow will point you to it.",
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
+    val c = LocalPfd.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            Text("NEAREST TRAFFIC", style = pfdText(16, c.target))
+            Text("SELECT A TARGET AND THE DISPLAY WILL POINT YOU TO IT", style = pfdText(11, c.text, bold = false))
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().background(c.border.copy(alpha = 0.3f)).padding(horizontal = 6.dp, vertical = 3.dp)) {
+                listOf("IDENT" to 1.3f, "TYPE" to 1f, "ALT" to 1f, "DIST" to 0.9f, "AZ / EL" to 1.1f).forEach { (h, w) ->
+                    Text(h, Modifier.weight(w), style = pfdText(11, c.text, bold = false))
+                }
+            }
+        }
         val sorted = items.sortedBy { it.enu.groundDistM }
         if (sorted.isEmpty()) {
-            Text("No aircraft in range right now.", Modifier.padding(20.dp))
+            Text("NO TRAFFIC IN RANGE", Modifier.padding(16.dp), style = pfdText(13, c.advisory))
         }
-        LazyColumn(Modifier.padding(bottom = 24.dp)) {
+        LazyColumn(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
             items(sorted, key = { it.ac.hex }) { p ->
                 val ac = p.ac
-                Column(
+                val sel = ac.hex == selectedHex
+                Row(
                     Modifier
                         .fillMaxWidth()
+                        .then(if (sel) Modifier.border(1.dp, c.selected) else Modifier)
                         .clickable { onPick(ac.hex) }
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text(ac.label, Modifier.weight(1.3f), style = pfdText(14, trafficColor(ac, sel, c)), maxLines = 1)
+                    Text(ac.typeCode ?: "---", Modifier.weight(1f), style = pfdText(13, c.text), maxLines = 1)
+                    Text(if (ac.onGround) "GND" else Fmt.altShort(ac.displayAltFt), Modifier.weight(1f), style = pfdText(13, c.value), maxLines = 1)
+                    Text(Fmt.distShort(p.enu.groundDistM), Modifier.weight(0.9f), style = pfdText(13, c.value), maxLines = 1)
                     Text(
-                        ac.label,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (ac.hex == selectedHex) Highlight else Color.Unspecified,
-                    )
-                    Text(
-                        listOfNotNull(
-                            ac.typeDescription ?: ac.typeCode,
-                            if (ac.onGround) "ground" else Fmt.alt(ac.displayAltFt),
-                            Fmt.distNm(p.enu.groundDistM) + " " + Fmt.cardinal(p.enu.bearingDeg),
-                            "${Fmt.elev(p.enu.elevationDeg)} up",
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
+                        "${Fmt.deg(p.enu.bearingDeg)} ${Fmt.elLabel(p.enu.elevationDeg.roundToInt())}°",
+                        Modifier.weight(1.1f), style = pfdText(13, c.value), maxLines = 1,
                     )
                 }
             }
@@ -167,66 +169,101 @@ fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val c = LocalPfd.current
+    val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("Settings", style = MaterialTheme.typography.titleLarge)
+            Text("SETUP", style = pfdText(18, c.target))
             Text(
-                "Settings reset when you close the app: it doesn't save anything on your phone.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.6f),
+                "SETTINGS RESET WHEN THE APP CLOSES: NOTHING IS SAVED ON THIS PHONE.",
+                style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
 
-            Spacer(Modifier.padding(4.dp))
-            Text("Range: ${settings.rangeNm.roundToInt()} nm")
+            Section("DISPLAY COLORS")
+            PfdPalettes.all.forEach { p ->
+                PaletteRow(p, selected = p.id == settings.paletteId) { onChange(settings.copy(paletteId = p.id)) }
+            }
+
+            Section("RANGE  ${settings.rangeNm.roundToInt()}NM")
             Slider(
                 value = settings.rangeNm,
                 onValueChange = { onChange(settings.copy(rangeNm = (it / 5f).roundToInt() * 5f)) },
-                valueRange = 5f..55f, steps = 9,
+                valueRange = 5f..55f, steps = 9, colors = sliderColors,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("SHOW TRAFFIC ON THE GROUND", Modifier.weight(1f), style = pfdText(13, c.text))
+                Switch(
+                    checked = settings.showGround, onCheckedChange = { onChange(settings.copy(showGround = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
+                )
+            }
 
-            Text("Calibration", style = MaterialTheme.typography.titleMedium)
+            Section("CALIBRATION")
             Text(
-                "Point at a plane you can see. If its label sits to one side, adjust the compass. " +
-                    "If labels are right in the middle but drift apart toward the edges, adjust the scale.",
-                style = MaterialTheme.typography.bodySmall,
+                "Point at an aircraft you can see. If its brackets sit to one side, adjust the compass. If brackets " +
+                    "are right in the middle but drift apart toward the edges, adjust the scale.",
+                style = pfdText(12, c.text, bold = false),
             )
-            Text("Compass correction: ${String.format(Locale.getDefault(), "%+.0f", settings.headingOffsetDeg)}°")
+            Text("COMPASS  ${String.format(Locale.US, "%+.0f", settings.headingOffsetDeg)}°", style = pfdText(13, c.value))
             Slider(
                 value = settings.headingOffsetDeg,
                 onValueChange = { onChange(settings.copy(headingOffsetDeg = it.roundToInt().toFloat())) },
-                valueRange = -30f..30f,
+                valueRange = -30f..30f, colors = sliderColors,
             )
-            Text("Scale: ${String.format(Locale.getDefault(), "%.2f", settings.scale)}×")
+            Text("SCALE  ${String.format(Locale.US, "%.2f", settings.scale)}×", style = pfdText(13, c.value))
             Slider(
                 value = settings.scale,
                 onValueChange = { onChange(settings.copy(scale = (it * 100).roundToInt() / 100f)) },
-                valueRange = 0.75f..1.35f,
+                valueRange = 0.75f..1.35f, colors = sliderColors,
             )
-            TextButton(onClick = { onChange(settings.copy(headingOffsetDeg = 0f, scale = 1f)) }) { Text("Reset calibration") }
+            Softkey("RESET CALIBRATION", Modifier.fillMaxWidth()) { onChange(settings.copy(headingOffsetDeg = 0f, scale = 1f)) }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Show aircraft on the ground", Modifier.weight(1f))
-                Switch(checked = settings.showGround, onCheckedChange = { onChange(settings.copy(showGround = it)) })
-            }
-
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Text("Privacy", style = MaterialTheme.typography.titleMedium)
+            Section("PRIVACY")
             Text(
                 "Your exact location stays on this phone. To fetch traffic, the app sends only your area rounded " +
                     "to 0.1° (about 11 km) to the Arkturis ADS-B relay, which passes it to the public feeds " +
                     "adsb.lol and airplanes.live. The app has no accounts, analytics, ads or crash reporting, " +
                     "saves nothing, and records nothing from the camera.",
-                style = MaterialTheme.typography.bodySmall,
+                style = pfdText(12, c.text, bold = false),
             )
             Text(
-                "Flight data comes from volunteer ADS-B receivers and can be missing, delayed or wrong. " +
-                    "Not for navigation.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.6f),
+                "Flight data comes from volunteer ADS-B receivers and can be missing, delayed or wrong. Not for navigation.",
+                style = pfdText(12, c.advisory, bold = false),
             )
         }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    val c = LocalPfd.current
+    Text(
+        title, style = pfdText(13, c.target),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp).background(c.border.copy(alpha = 0.25f)).padding(horizontal = 6.dp, vertical = 3.dp),
+    )
+}
+
+/** One colour scheme option: a miniature bracket in its colours plus swatches. */
+@Composable
+private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
+    val c = LocalPfd.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, if (selected) c.selected else c.border.copy(alpha = 0.5f))
+            .background(Color.Black)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(p.target, p.selected, p.value, p.advisory).forEach { col ->
+            Box(Modifier.padding(end = 4.dp).size(14.dp).background(col))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(p.name.uppercase(), Modifier.weight(1f), style = pfdText(14, p.target))
+        Text(if (selected) "ACTIVE" else "", style = pfdText(11, c.selected), textAlign = TextAlign.End)
     }
 }
