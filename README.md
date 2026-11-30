@@ -1,4 +1,4 @@
-# AeroSpotter (working title)
+# SkyTag
 
 A "star finder" for aircraft: hold up your phone and live aircraft are labelled in the camera view.
 Tap a label for the flight's details. Android first (Kotlin + Jetpack Compose); iOS later.
@@ -56,7 +56,7 @@ anywhere in the system.
 - The radius is fixed (60 nm = largest range 55 nm + worst-case 4.3 nm cell offset), so it reveals
   nothing and nearby users share the relay's cache.
 - Android's default User-Agent includes the phone model and build; the app replaces it with
-  `AeroSpotter/1`. No cookies, IDs, API keys or query parameters.
+  `SkyTag/1`. No cookies, IDs, API keys or query parameters.
 - Writes nothing to storage: no preferences, files or databases (settings reset on close). Backup and
   device transfer are disabled.
 - No analytics, crash reporting, ads, Firebase or Google Play services. Location uses the platform
@@ -77,12 +77,14 @@ anywhere in the system.
 handles it under its own policy. The worker doesn't store it. Google Play and Android themselves
 collect data under Google's terms, outside the app's control.
 
-To deploy the relay change: paste `relay/worker.js` into the Cloudflare worker and deploy, or
-apply `relay/worker-privacy.patch` to the `bradploeger.github.io` repo.
+The relay's source lives in `bradploeger.github.io` (`tools/airspace/proxy/`); `relay/` here is a
+copy for reference. The privacy change is
+[PR #7](https://github.com/bradploeger/bradploeger.github.io/pull/7) there. After merging it, paste
+`worker.js` into the Cloudflare worker and deploy.
 
 ## Before publishing on Google Play
 
-- **Name and icon.** "AeroSpotter" and the icon are placeholders. Search both stores for conflicts.
+- **Name and icon.** Search both stores for apps already called SkyTag, and replace the placeholder icon.
 - **Data safety form.** Declare *Approximate location* as collected (it is sent off the device),
   processed ephemerally, not stored, required for core functionality, encrypted in transit. Declare no
   other data types. Precise location is used only on the device, which Play doesn't count as

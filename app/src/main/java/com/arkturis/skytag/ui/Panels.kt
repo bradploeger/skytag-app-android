@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.ui
+package com.arkturis.skytag.ui
 
 import android.content.Intent
 import android.net.Uri
@@ -33,9 +33,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.arkturis.aerospotter.Settings
-import com.arkturis.aerospotter.data.Aircraft
-import com.arkturis.aerospotter.geo.Enu
+import com.arkturis.skytag.Settings
+import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.geo.Enu
 import java.util.Locale
 import kotlin.math.roundToInt
 

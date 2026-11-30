@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.ui
+package com.arkturis.skytag.ui
 
 import android.hardware.SensorManager
 import androidx.compose.foundation.background
@@ -31,12 +31,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
-import com.arkturis.aerospotter.SpotterViewModel
-import com.arkturis.aerospotter.TrafficStatus
-import com.arkturis.aerospotter.camera.CameraPreview
-import com.arkturis.aerospotter.camera.LensInfo
-import com.arkturis.aerospotter.sensors.LocationTracker
-import com.arkturis.aerospotter.sensors.OrientationTracker
+import com.arkturis.skytag.SpotterViewModel
+import com.arkturis.skytag.TrafficStatus
+import com.arkturis.skytag.camera.CameraPreview
+import com.arkturis.skytag.camera.LensInfo
+import com.arkturis.skytag.sensors.LocationTracker
+import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
 
 @Composable

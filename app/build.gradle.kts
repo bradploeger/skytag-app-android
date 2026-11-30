@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.arkturis.aerospotter"
+    namespace = "com.arkturis.skytag"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.arkturis.aerospotter"
+        applicationId = "com.arkturis.skytag"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

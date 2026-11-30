@@ -23,7 +23,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AeroSpotter">
+        android:theme="@style/Theme.SkyTag">
 
         <activity
             android:name=".MainActivity"

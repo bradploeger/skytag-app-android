@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter
+package com.arkturis.skytag
 
 import android.Manifest
 import android.content.Intent
@@ -22,16 +22,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.arkturis.aerospotter.ui.AeroSpotterTheme
-import com.arkturis.aerospotter.ui.IntroScreen
-import com.arkturis.aerospotter.ui.SpotterScreen
+import com.arkturis.skytag.ui.SkyTagTheme
+import com.arkturis.skytag.ui.IntroScreen
+import com.arkturis.skytag.ui.SpotterScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContent { AeroSpotterTheme { App() } }
+        setContent { SkyTagTheme { App() } }
     }
 }
 

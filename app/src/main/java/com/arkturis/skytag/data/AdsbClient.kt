@@ -1,7 +1,7 @@
-package com.arkturis.aerospotter.data
+package com.arkturis.skytag.data
 
-import com.arkturis.aerospotter.privacy.CoarseCell
-import com.arkturis.aerospotter.privacy.CoarseLocation
+import com.arkturis.skytag.privacy.CoarseCell
+import com.arkturis.skytag.privacy.CoarseLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -45,7 +45,7 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
 
     companion object {
         const val RELAY_BASE = "https://ads-b.arkturis.com"
-        const val USER_AGENT = "AeroSpotter/1"
+        const val USER_AGENT = "SkyTag/1"
 
         /** Largest viewing range offered in the app, nm. */
         const val MAX_RANGE_NM = 55

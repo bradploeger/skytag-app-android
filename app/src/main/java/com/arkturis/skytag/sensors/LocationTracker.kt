@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.sensors
+package com.arkturis.skytag.sensors
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -11,7 +11,7 @@ import android.os.Looper
 
 /**
  * The user's position, held in memory only. Never written to storage, never logged, never sent
- * anywhere: the network code only ever sees [com.arkturis.aerospotter.privacy.CoarseCell].
+ * anywhere: the network code only ever sees [com.arkturis.skytag.privacy.CoarseCell].
  */
 data class UserPosition(
     val lat: Double,

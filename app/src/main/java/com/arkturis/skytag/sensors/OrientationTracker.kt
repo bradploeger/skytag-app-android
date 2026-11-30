@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.sensors
+package com.arkturis.skytag.sensors
 
 import android.content.Context
 import android.hardware.Sensor

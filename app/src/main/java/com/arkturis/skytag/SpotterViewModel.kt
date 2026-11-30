@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter
+package com.arkturis.skytag
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -6,10 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.arkturis.aerospotter.data.AdsbClient
-import com.arkturis.aerospotter.data.Aircraft
-import com.arkturis.aerospotter.privacy.CoarseLocation
-import com.arkturis.aerospotter.sensors.UserPosition
+import com.arkturis.skytag.data.AdsbClient
+import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.privacy.CoarseLocation
+import com.arkturis.skytag.sensors.UserPosition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

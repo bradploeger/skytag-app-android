@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.ui
+package com.arkturis.skytag.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -11,7 +11,7 @@ val Alert = Color(0xFFFF5252)
 val Military = Color(0xFFFFA040)
 
 @Composable
-fun AeroSpotterTheme(content: @Composable () -> Unit) {
+fun SkyTagTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Sky,

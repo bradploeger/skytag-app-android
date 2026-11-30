@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.ui
+package com.arkturis.skytag.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,7 +33,7 @@ fun IntroScreen(askedBefore: Boolean, onContinue: () -> Unit, onOpenSettings: ()
             Spacer(Modifier.height(24.dp))
             Text("Point your phone at a plane", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "AeroSpotter labels aircraft in the camera view using live ADS-B data. Tap any label for " +
+                "SkyTag labels aircraft in the camera view using live ADS-B data. Tap any label for " +
                     "the flight, aircraft type, altitude and speed.",
                 style = MaterialTheme.typography.bodyLarge,
             )

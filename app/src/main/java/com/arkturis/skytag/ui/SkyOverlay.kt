@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.ui
+package com.arkturis.skytag.ui
 
 import android.view.Surface
 import androidx.compose.foundation.Canvas
@@ -25,16 +25,16 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
-import com.arkturis.aerospotter.SpotterViewModel
-import com.arkturis.aerospotter.camera.LensInfo
-import com.arkturis.aerospotter.data.Aircraft
-import com.arkturis.aerospotter.geo.Enu
-import com.arkturis.aerospotter.geo.EnuFrame
-import com.arkturis.aerospotter.geo.GeoPoint
-import com.arkturis.aerospotter.geo.NM_TO_M
-import com.arkturis.aerospotter.geo.Projector
-import com.arkturis.aerospotter.geo.ScreenPoint
-import com.arkturis.aerospotter.sensors.OrientationTracker
+import com.arkturis.skytag.SpotterViewModel
+import com.arkturis.skytag.camera.LensInfo
+import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.geo.Enu
+import com.arkturis.skytag.geo.EnuFrame
+import com.arkturis.skytag.geo.GeoPoint
+import com.arkturis.skytag.geo.NM_TO_M
+import com.arkturis.skytag.geo.Projector
+import com.arkturis.skytag.geo.ScreenPoint
+import com.arkturis.skytag.sensors.OrientationTracker
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
