@@ -5,15 +5,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +25,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -39,6 +44,8 @@ import com.arkturis.skytag.sensors.LocationTracker
 import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
 
+private val RANGES = listOf(5f, 10f, 15f, 20f, 30f, 40f, 55f)
+
 @Composable
 fun SpotterScreen(
     vm: SpotterViewModel,
@@ -47,6 +54,7 @@ fun SpotterScreen(
     onRequestCamera: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val c = LocalPfd.current
     val orientation = remember { OrientationTracker(ctx) }
     val location = remember { LocationTracker(ctx) { vm.onLocation(it) } }
     var lens by remember { mutableStateOf<LensInfo?>(null) }
@@ -61,17 +69,21 @@ fun SpotterScreen(
     // Once the app is fully in the background, drop the position from memory too.
     LifecycleStartEffect(Unit) { onStopOrDispose { vm.forgetLocation() } }
 
-    // Ticks once a second for "updated 3 s ago" and the details panel's live distance.
+    // One shared frame clock for the overlay and both tapes.
+    val frameTick = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) withFrameMillis { frameTick.longValue = it } }
+    // Slower tick for text fields ("updated 3 s ago", details window).
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
 
-    val tapRadiusPx = with(LocalDensity.current) { 40.dp.toPx() }
+    val tapRadiusPx = with(LocalDensity.current) { 44.dp.toPx() }
 
-    Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF06101C))) {
+    Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF040A12))) {
         if (cameraGranted) CameraPreview(Modifier.fillMaxSize()) { lens = it }
 
         SkyOverlay(
             vm = vm, orientation = orientation, lens = lens, cameraOn = cameraGranted, out = frame,
+            frameTick = frameTick, colors = c,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -86,29 +98,40 @@ fun SpotterScreen(
                 },
         )
 
-        Column(
-            Modifier.safeDrawingPadding().fillMaxSize().padding(12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            StatusBar(vm, orientation, frame, preciseLocation, cameraGranted, onRequestCamera, nowMs)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val tapeHeight = (maxHeight * 0.46f).coerceIn(180.dp, 420.dp)
+            ElevationTape(
+                frame, frameTick, vm.selectedHex, c,
+                Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(width = 62.dp, height = tapeHeight),
+            )
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxSize()) {
+                DataBar(vm, frame, nowMs)
+                AzimuthTape(
+                    frame, frameTick, vm.selectedHex, c,
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(54.dp),
+                )
+                Advisories(vm, orientation, preciseLocation, cameraGranted)
+                Spacer(Modifier.weight(1f))
+
                 val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
                 val sel = selected?.let { s -> frame.items.firstOrNull { it.ac.hex == s.hex } }
                 if (selected != null) {
-                    DetailsCard(selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null })
+                    DetailsWindow(
+                        selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
+                        modifier = Modifier.padding(horizontal = 6.dp).padding(end = 70.dp).widthIn(max = 460.dp),
+                    )
                 } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
                     // Aircraft left the feed (landed, out of range or out of coverage).
                     LaunchedEffect(vm.selectedHex) { vm.selectedHex = null }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { showList = true }, modifier = Modifier.weight(1f)) {
-                        Text("Nearby (${frame.items.size})")
-                    }
-                    FilledTonalButton(onClick = { showSettings = true }, modifier = Modifier.weight(1f)) {
-                        Text("Settings")
-                    }
-                }
+                SoftkeyBar(
+                    vm = vm,
+                    cameraGranted = cameraGranted,
+                    onNearby = { showList = true },
+                    onSetup = { showSettings = true },
+                    onCamera = onRequestCamera,
+                )
             }
         }
 
@@ -121,56 +144,84 @@ fun SpotterScreen(
     }
 }
 
+/** Top data strip, like the G1000's navigation status bar: label in white, value in the value colour. */
 @Composable
-private fun StatusBar(
-    vm: SpotterViewModel,
-    orientation: OrientationTracker,
-    frame: OverlayFrame,
-    precise: Boolean,
-    cameraGranted: Boolean,
-    onRequestCamera: () -> Unit,
-    nowMs: Long,
-) {
+private fun DataBar(vm: SpotterViewModel, frame: OverlayFrame, nowMs: Long) {
+    val c = LocalPfd.current
     val u = vm.user
-    val main = when (vm.status) {
-        TrafficStatus.WaitingForLocation -> "Finding your location…"
-        TrafficStatus.Loading -> "Loading nearby traffic…"
-        TrafficStatus.Live -> {
-            val age = ((nowMs - vm.lastUpdateMs) / 1000).coerceAtLeast(0)
-            "${frame.items.size} aircraft within ${vm.settings.rangeNm.toInt()} nm · updated ${age}s ago"
-        }
-        TrafficStatus.Error -> "Can't reach the traffic service. Retrying…"
+    val (stateText, stateColor) = when (vm.status) {
+        TrafficStatus.WaitingForLocation -> "GPS WAIT" to c.advisory
+        TrafficStatus.Loading -> "LOADING" to c.advisory
+        TrafficStatus.Live -> "LIVE ${((nowMs - vm.lastUpdateMs) / 1000).coerceAtLeast(0)}s" to c.value
+        TrafficStatus.Error -> "NO DATA" to c.warning
     }
-    val hints = buildList {
-        if (!orientation.available) add("This phone has no orientation sensor, so labels can't be aimed.")
-        val acc = orientation.headingAccuracyDeg
-        if (orientation.accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW || (acc != null && acc > 20f)) {
-            add("Compass needs calibrating: move the phone in a figure-8.")
-        }
-        if (!precise) add("Approximate location only: labels may be off by several degrees.")
-        else if (u != null && (u.accuracyM ?: 0f) > 200f) add("Location accuracy is low (±${u.accuracyM?.toInt()} m).")
-        if (u != null && !u.hasAltitude) add("No GPS altitude yet: labels may sit a little high or low.")
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill(main)
-        frame.aimTrueDeg?.let { b ->
-            Pill("Facing ${Fmt.cardinal(b)} ${Fmt.deg(b)} · ${Fmt.elev(frame.aimElevDeg ?: 0.0)} up", alpha = 0.35f)
-        }
-        hints.forEach { Pill(it, color = Highlight) }
-        if (!cameraGranted) {
-            FilledTonalButton(onClick = onRequestCamera) { Text("Show camera view") }
-        }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).pfdPanel(c).padding(horizontal = 8.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Field("TRFC", "${frame.items.size}")
+        Field("RNG", "${vm.settings.rangeNm.toInt()}NM")
+        Field("GPS", u?.accuracyM?.let { "±${it.toInt()}M" } ?: "---")
+        Text(stateText, style = pfdText(13, stateColor))
     }
 }
 
 @Composable
-private fun Pill(text: String, color: Color = Color.White, alpha: Float = 0.5f) {
-    Text(
-        text,
-        color = color,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier
-            .background(Color.Black.copy(alpha = alpha), RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
+private fun Field(label: String, value: String) {
+    val c = LocalPfd.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = pfdText(11, c.text, bold = false))
+        Spacer(Modifier.width(4.dp))
+        Text(value, style = pfdText(14, c.value))
+    }
+}
+
+/** Advisory messages: yellow caps text in black boxes, like the G1000 alerts window. */
+@Composable
+private fun Advisories(vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean) {
+    val c = LocalPfd.current
+    val u = vm.user
+    val msgs = buildList {
+        if (!orientation.available) add("NO ORIENTATION SENSOR – LABELS CAN'T BE AIMED" to c.warning)
+        val acc = orientation.headingAccuracyDeg
+        if (orientation.accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW || (acc != null && acc > 20f)) {
+            add("COMPASS CAL – MOVE PHONE IN A FIGURE 8" to c.advisory)
+        }
+        if (!precise) add("APPROX LOCATION – LABELS MAY BE OFF" to c.advisory)
+        else if (u != null && (u.accuracyM ?: 0f) > 200f) add("GPS ACCURACY LOW" to c.advisory)
+        if (u != null && !u.hasAltitude) add("NO GPS ALTITUDE YET" to c.advisory)
+        if (!cameraGranted) add("CAMERA OFF – PRESS CAM TO ENABLE" to c.text)
+    }
+    if (msgs.isEmpty()) return
+    Column(Modifier.padding(horizontal = 6.dp).padding(end = 70.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        msgs.forEach { (text, color) ->
+            Text(text, style = pfdText(12, color), modifier = Modifier.pfdPanel(c).padding(horizontal = 8.dp, vertical = 4.dp))
+        }
+    }
+}
+
+/** Bottom softkeys, as on the G1000 bezel. */
+@Composable
+private fun SoftkeyBar(
+    vm: SpotterViewModel,
+    cameraGranted: Boolean,
+    onNearby: () -> Unit,
+    onSetup: () -> Unit,
+    onCamera: () -> Unit,
+) {
+    val s = vm.settings
+    val idx = RANGES.indexOfFirst { it >= s.rangeNm }.let { if (it < 0) RANGES.lastIndex else it }
+    Row(
+        Modifier.fillMaxWidth().padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val k = Modifier.weight(1f)
+        Softkey("NRST", k, onClick = onNearby)
+        Softkey("RNG−", k, enabled = idx > 0) { vm.settings = s.copy(rangeNm = RANGES[(idx - 1).coerceAtLeast(0)]) }
+        Softkey("RNG+", k, enabled = idx < RANGES.lastIndex) { vm.settings = s.copy(rangeNm = RANGES[(idx + 1).coerceAtMost(RANGES.lastIndex)]) }
+        Softkey("GND", k, active = s.showGround) { vm.settings = s.copy(showGround = !s.showGround) }
+        if (!cameraGranted) Softkey("CAM", k, onClick = onCamera)
+        Softkey("SETUP", k, onClick = onSetup)
+    }
 }

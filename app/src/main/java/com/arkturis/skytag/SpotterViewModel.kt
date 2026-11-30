@@ -26,6 +26,8 @@ data class Settings(
     /** Added to the compass heading, degrees, to correct a compass that reads off. */
     val headingOffsetDeg: Float = 0f,
     val showGround: Boolean = false,
+    /** Display colour scheme id, see ui.PfdPalettes. */
+    val paletteId: String = "g1000",
 )
 
 class SpotterViewModel : ViewModel() {

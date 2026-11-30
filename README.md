@@ -30,7 +30,9 @@ apps since 31 Aug 2026).
 | The one network call, and the feed parser | `data/AdsbClient.kt` |
 | Aircraft model + dead reckoning between updates | `data/Aircraft.kt` |
 | Geodesy (WGS84 → East-North-Up) and camera projection | `geo/Geo.kt`, `geo/Projector.kt` |
-| Overlay drawing (markers, labels, horizon, edge arrows) | `ui/SkyOverlay.kt` |
+| Colour schemes, softkeys, panel style | `ui/Pfd.kt` |
+| Overlay drawing (brackets, data tags, horizon, boresight, edge chevrons) | `ui/SkyOverlay.kt` |
+| Azimuth and elevation tapes | `ui/Tapes.kt` |
 | Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
 
 Every 5 seconds while the app is on screen, it asks the relay for aircraft within 60 nm of your
@@ -38,6 +40,18 @@ Every 5 seconds while the app is on screen, it asks the relay for aircraft withi
 moves it forward along its track between updates, and projects it onto the screen using the
 camera's real focal length. Off-screen aircraft get arrows at the screen edge; pick one from
 **Nearby** and an arrow guides you to it.
+
+**Display.** The interface is modelled on a Garmin G1000 primary flight display: a data bar across the
+top, an azimuth tape (like the heading tape) and an elevation tape (like the altitude tape) that move
+with the phone at the same scale as the view, a fixed boresight symbol, corner brackets around each
+aircraft and data tags that grow as traffic gets closer, a selected target in magenta with bugs on both
+tapes, yellow advisories and softkeys along the bottom (NRST, RNG−/RNG+, GND, SETUP). Setup offers five
+colour schemes: G1000, Night (red), Green phosphor, Amber and High contrast. Colours are defined in
+`ui/Pfd.kt`.
+
+<img src="docs/ui-preview.png" width="300" alt="Design preview of the SkyTag display">
+
+*Design preview (drawn from the same layout values; not a device screenshot).*
 
 **Calibration.** Phone compasses are often a few degrees off. Settings has a compass correction
 and a scale slider; the horizon line and compass points help you see whether things line up.

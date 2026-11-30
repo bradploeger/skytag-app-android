@@ -1,16 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder icon: a plane inside a targeting ring. Replace with final artwork before launch. -->
+<!-- SkyTag icon: G1000-style target brackets around an aircraft, over a heading tape.
+     Everything sits inside the 66 dp adaptive-icon safe circle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Target brackets -->
     <path
-        android:strokeColor="#7FD4FF"
-        android:strokeWidth="3"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="square"
         android:fillColor="#00000000"
-        android:pathData="M54,30a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z" />
+        android:pathData="M35,40 L35,31 L44,31 M64,31 L73,31 L73,40 M73,60 L73,69 L64,69 M44,69 L35,69 L35,60" />
+    <!-- Aircraft -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.68"
+        android:scaleY="0.68"
+        android:translateY="-4">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,36 C55.6,36 56.5,37.6 56.5,39.5 L56.5,50 L70,58 L70,61.5 L56.5,57.5 L56.5,66 L60.5,69.5 L60.5,72 L54,70.2 L47.5,72 L47.5,69.5 L51.5,66 L51.5,57.5 L38,61.5 L38,58 L51.5,50 L51.5,39.5 C51.5,37.6 52.4,36 54,36 Z" />
+    </group>
+    <!-- Heading tape: tick marks and the readout pointer -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:fillColor="#00000000"
+        android:pathData="M38,83 L38,78 M42,83 L42,80.5 M46,83 L46,78 M50,83 L50,80.5 M58,83 L58,80.5 M62,83 L62,78 M66,83 L66,80.5 M70,83 L70,78 M36.5,83 L71.5,83" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,36 C55.6,36 56.5,37.6 56.5,39.5 L56.5,50 L70,58 L70,61.5 L56.5,57.5 L56.5,66 L60.5,69.5 L60.5,72 L54,70.2 L47.5,72 L47.5,69.5 L51.5,66 L51.5,57.5 L38,61.5 L38,58 L51.5,50 L51.5,39.5 C51.5,37.6 52.4,36 54,36 Z" />
+        android:pathData="M50,74 L58,74 L54,79.5 Z" />
 </vector>
