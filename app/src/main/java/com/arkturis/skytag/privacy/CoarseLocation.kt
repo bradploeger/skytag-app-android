@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.privacy
+package com.arkturis.skytag.privacy
 
 import java.util.Locale
 import kotlin.math.round

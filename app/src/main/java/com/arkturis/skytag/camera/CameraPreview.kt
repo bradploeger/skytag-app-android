@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.camera
+package com.arkturis.skytag.camera
 
 import android.hardware.camera2.CameraCharacteristics
 import androidx.annotation.OptIn

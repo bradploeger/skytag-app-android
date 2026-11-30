@@ -1,6 +1,6 @@
-package com.arkturis.aerospotter.ui
+package com.arkturis.skytag.ui
 
-import com.arkturis.aerospotter.geo.NM_TO_M
+import com.arkturis.skytag.geo.NM_TO_M
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt

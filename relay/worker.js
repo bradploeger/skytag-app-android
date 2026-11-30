@@ -5,7 +5,7 @@
 // miles of a point", adds CORS headers for the viewer's site, and caches each answer for a few
 // seconds so several open tabs share one upstream call. Setup steps are in README.md next to this file.
 //
-// Privacy (also serves the AeroSpotter mobile app):
+// Privacy (also serves the SkyTag mobile app):
 //  - Locations are rounded to 0.1 degree (about 11 km) before they are used for anything, including the
 //    cache key and the upstream request, so nothing more precise is ever stored or passed on.
 //  - The worker never logs requests, IP addresses or locations. Keep Workers Logs / Observability, Traces
@@ -63,7 +63,7 @@ export default {
 
     const m = new URL(request.url).pathname.match(/^\/v2\/point\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\/?$/);
     if (!m) return new Response('Use /v2/point/{lat}/{lon}/{radius_nm}', { status: 404, headers: cors });
-    // Privacy: snap to a 0.1-degree grid (about 11 km). The AeroSpotter app already sends grid values; a
+    // Privacy: snap to a 0.1-degree grid (about 11 km). The SkyTag app already sends grid values; a
     // request that wasn't on the grid gets its radius widened by the most the snap can move the centre
     // (half a cell each way, about 4.3 nm), so it still covers the whole area that was asked for.
     const onGrid = GRID_VALUE.test(m[1]) && GRID_VALUE.test(m[2]);

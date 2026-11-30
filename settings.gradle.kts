@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AeroSpotter"
+rootProject.name = "SkyTag"
 include(":app")

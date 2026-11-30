@@ -1,6 +1,6 @@
-package com.arkturis.aerospotter
+package com.arkturis.skytag
 
-import com.arkturis.aerospotter.data.AdsbClient
+import com.arkturis.skytag.data.AdsbClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

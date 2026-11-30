@@ -1,9 +1,9 @@
-package com.arkturis.aerospotter.data
+package com.arkturis.skytag.data
 
-import com.arkturis.aerospotter.geo.FT_TO_M
-import com.arkturis.aerospotter.geo.Geo
-import com.arkturis.aerospotter.geo.GeoPoint
-import com.arkturis.aerospotter.geo.KT_TO_MPS
+import com.arkturis.skytag.geo.FT_TO_M
+import com.arkturis.skytag.geo.Geo
+import com.arkturis.skytag.geo.GeoPoint
+import com.arkturis.skytag.geo.KT_TO_MPS
 
 /** One aircraft from the ADS-B feed (ADSBExchange v2 format, as served by adsb.lol / airplanes.live). */
 data class Aircraft(

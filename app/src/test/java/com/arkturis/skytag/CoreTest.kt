@@ -1,13 +1,13 @@
-package com.arkturis.aerospotter
+package com.arkturis.skytag
 
-import com.arkturis.aerospotter.data.AdsbClient
-import com.arkturis.aerospotter.geo.Enu
-import com.arkturis.aerospotter.geo.EnuFrame
-import com.arkturis.aerospotter.geo.Geo
-import com.arkturis.aerospotter.geo.GeoPoint
-import com.arkturis.aerospotter.geo.NM_TO_M
-import com.arkturis.aerospotter.geo.Projector
-import com.arkturis.aerospotter.privacy.CoarseLocation
+import com.arkturis.skytag.data.AdsbClient
+import com.arkturis.skytag.geo.Enu
+import com.arkturis.skytag.geo.EnuFrame
+import com.arkturis.skytag.geo.Geo
+import com.arkturis.skytag.geo.GeoPoint
+import com.arkturis.skytag.geo.NM_TO_M
+import com.arkturis.skytag.geo.Projector
+import com.arkturis.skytag.privacy.CoarseLocation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -110,7 +110,7 @@ class CoreTest {
     }
 
     @Test fun deadReckoning() {
-        val ac = com.arkturis.aerospotter.data.Aircraft(
+        val ac = com.arkturis.skytag.data.Aircraft(
             hex = "abc123", callsign = "TEST1", registration = null, typeCode = null, typeDescription = null,
             operator = null, year = null, category = null, lat = 40.0, lon = -74.0, altGeomFt = 10_000, altBaroFt = 9_900,
             onGround = false, groundSpeedKt = 360.0, trackDeg = 90.0, verticalRateFpm = 0, squawk = null,

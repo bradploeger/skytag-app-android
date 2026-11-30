@@ -1,10 +1,10 @@
-# AeroSpotter Privacy Policy (draft)
+# SkyTag Privacy Policy (draft)
 
 *Draft for review. This isn't legal advice; have it checked before publishing.*
 
 Last updated: [date]
 
-AeroSpotter is published by Arkturis. It identifies aircraft overhead using public ADS-B data. It is
+SkyTag is published by Arkturis. It identifies aircraft overhead using public ADS-B data. It is
 designed to work without collecting, storing or tracking information about you.
 
 ## What the app uses

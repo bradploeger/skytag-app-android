@@ -1,4 +1,4 @@
-package com.arkturis.aerospotter.geo
+package com.arkturis.skytag.geo
 
 import kotlin.math.abs
 import kotlin.math.atan2

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Working title. Check the Play Store and App Store for name conflicts before launch. -->
-    <string name="app_name">AeroSpotter</string>
+    <string name="app_name">SkyTag</string>
 </resources>
