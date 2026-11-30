@@ -37,7 +37,7 @@ fun IntroScreen(askedBefore: Boolean, onContinue: () -> Unit, onOpenSettings: ()
                     "the flight, aircraft type, altitude and speed.",
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Text("Your privacy", style = MaterialTheme.typography.titleMedium, color = Sky)
+            Text("Your privacy", style = MaterialTheme.typography.titleMedium, color = LocalPfd.current.target)
             Text(
                 "• Your exact location never leaves this phone. It's used here to aim the labels.\n" +
                     "• To fetch nearby traffic, the app sends only a rough area, rounded to 0.1° (about 11 km).\n" +

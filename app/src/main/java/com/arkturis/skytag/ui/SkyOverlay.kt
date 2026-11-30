@@ -3,28 +3,20 @@ package com.arkturis.skytag.ui
 import android.view.Surface
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.sp
 import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.data.Aircraft
@@ -37,22 +29,45 @@ import com.arkturis.skytag.geo.ScreenPoint
 import com.arkturis.skytag.sensors.OrientationTracker
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** One aircraft as placed on screen this frame. [enu] is relative to the user, true-north frame. */
 class Projected(val ac: Aircraft, val enu: Enu, val sp: ScreenPoint)
 
-/** What the overlay last drew, read by the tap handler and the details panel. */
+/** What the overlay last drew, shared with the tapes, the tap handler and the details window. */
 class OverlayFrame {
     @Volatile var items: List<Projected> = emptyList()
-    @Volatile var aimTrueDeg: Double? = null
-    @Volatile var aimElevDeg: Double? = null
+    /** True azimuth of the screen centre, degrees. */
+    @Volatile var aimAzDeg: Double? = null
+    /** Elevation of the screen centre, degrees. */
+    @Volatile var aimElDeg: Double? = null
+    /** Screen pixels per degree near the centre, so the tapes line up with the world. */
+    @Volatile var pxPerDeg: Float = 0f
 }
 
 private const val MAX_LABELS = 25
 private const val MAX_EDGE_ARROWS = 5
 private val EMERGENCY_SQUAWKS = setOf("7500", "7600", "7700")
+
+/**
+ * 1 for very close traffic, 0 at the edge of the selected range. Log-scaled, so the size changes
+ * most where it's easy to see (the first few miles) rather than evenly per mile.
+ */
+fun nearness(distM: Double, rangeM: Double): Float {
+    val nm = (distM / NM_TO_M).coerceAtLeast(0.5)
+    val range = (rangeM / NM_TO_M).coerceAtLeast(1.0)
+    return (1.0 - ln(nm / 0.5) / ln(range / 0.5)).coerceIn(0.0, 1.0).toFloat()
+}
+
+fun trafficColor(ac: Aircraft, selected: Boolean, c: PfdColors): Color = when {
+    ac.emergency != null || ac.squawk?.let { it in EMERGENCY_SQUAWKS } == true -> c.warning
+    selected -> c.selected
+    ac.military -> c.special
+    else -> c.target
+}
 
 @Composable
 fun SkyOverlay(
@@ -61,21 +76,21 @@ fun SkyOverlay(
     lens: LensInfo?,
     cameraOn: Boolean,
     out: OverlayFrame,
+    frameTick: State<Long>,
+    colors: PfdColors,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    val measurer = rememberTextMeasurer(cacheSize = 128)
-    var frameMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) withFrameMillis { frameMs = it } }
+    val measurer = rememberTextMeasurer(cacheSize = 256)
     val rot = remember { FloatArray(9) }
 
     Canvas(modifier) {
-        if (frameMs < 0L) return@Canvas // reading frameMs makes the canvas redraw every frame
+        if (frameTick.value < 0L) return@Canvas // reading the tick makes the canvas redraw every frame
         val u = vm.user
         val displayRotation = view.display?.rotation ?: Surface.ROTATION_0
         val matrix = orientation.screenToWorld(displayRotation, rot)
         if (u == null || matrix == null) {
-            out.items = emptyList(); out.aimTrueDeg = null; out.aimElevDeg = null
+            out.items = emptyList(); out.aimAzDeg = null; out.aimElDeg = null
             return@Canvas
         }
         val s = vm.settings
@@ -84,14 +99,17 @@ fun SkyOverlay(
         } else {
             Projector.focalForFov(size.width, size.height, 60f)
         }
-        val projector = Projector(matrix, size.width, size.height, baseFocal * s.scale)
+        val focal = baseFocal * s.scale
+        val projector = Projector(matrix, size.width, size.height, focal)
         // The sensor's "north" is magnetic north; rotate true-north vectors into that frame, plus the user's trim.
         val toSensor = u.declinationDeg + s.headingOffsetDeg
         val aim = projector.aim()
-        out.aimTrueDeg = aim.first + toSensor
-        out.aimElevDeg = aim.second
+        out.aimAzDeg = ((aim.first + toSensor) % 360 + 360) % 360
+        out.aimElDeg = aim.second
+        out.pxPerDeg = (focal * Math.PI / 180).toFloat()
 
-        drawHorizon(projector, toSensor, measurer)
+        drawHorizon(projector, toSensor, colors)
+        drawBoresight(colors)
 
         val frame = EnuFrame(GeoPoint(u.lat, u.lon, u.heightM))
         val now = System.currentTimeMillis()
@@ -110,65 +128,106 @@ fun SkyOverlay(
         val onScreen = items.filter { it.sp.onScreen }
         val labelled = onScreen.sortedBy { it.enu.rangeM }.take(MAX_LABELS).map { it.ac.hex }.toHashSet()
         for (p in onScreen) {
-            drawAircraft(p, p.ac.hex == selected, p.ac.hex in labelled || p.ac.hex == selected, rangeM, measurer)
+            val isSel = p.ac.hex == selected
+            if (!isSel) drawTarget(p, false, p.ac.hex in labelled, rangeM, colors, measurer)
         }
+        // Selected target last, on top of everything.
+        onScreen.firstOrNull { it.ac.hex == selected }?.let { drawTarget(it, true, true, rangeM, colors, measurer) }
+
         val offScreen = items.filter { !it.sp.onScreen }
         val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
             offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
-        for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, measurer)
+        for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
     }
 }
 
-private val labelStyle = TextStyle(
-    color = Color.White, fontSize = 12.sp, lineHeight = 14.sp,
-    shadow = Shadow(Color.Black, Offset(1f, 1f), 3f),
-)
-private val labelStyleBold = labelStyle.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+/** Corner brackets around the target, sized by distance, with a three-line data tag beside them. */
+private fun DrawScope.drawTarget(
+    p: Projected, selected: Boolean, withLabel: Boolean, rangeM: Double, c: PfdColors, tm: TextMeasurer,
+) {
+    val near = nearness(p.enu.groundDistM, rangeM)
+    val center = Offset(p.sp.x, p.sp.y)
+    val half = (11f + 27f * near) * density // bracket half-width: 11 dp far → 38 dp close
+    val corner = half * 0.45f
+    val stroke = (1.6f + 1.4f * near + if (selected) 1f else 0f) * density
+    val below = p.enu.elevationDeg < 0
+    val color = trafficColor(p.ac, selected, c).copy(alpha = if (below) 0.5f else 1f)
 
-private fun colorFor(ac: Aircraft, selected: Boolean): Color = when {
-    selected -> Highlight
-    ac.emergency != null || ac.squawk?.let { it in EMERGENCY_SQUAWKS } == true -> Alert
-    ac.military -> Military
-    else -> Sky
-}
-
-private fun DrawScope.drawAircraft(p: Projected, selected: Boolean, withLabel: Boolean, rangeM: Double, tm: TextMeasurer) {
-    val c = Offset(p.sp.x, p.sp.y)
-    val near = (1.0 - (p.enu.groundDistM / rangeM)).coerceIn(0.0, 1.0).toFloat()
-    val r = (5f + 9f * near) * density
-    val belowHorizon = p.enu.elevationDeg < 0
-    val color = colorFor(p.ac, selected).copy(alpha = if (belowHorizon) 0.45f else 1f)
-
-    drawCircle(Color.Black.copy(alpha = 0.35f), r + 2 * density, c)
-    drawCircle(color, r, c, style = Stroke(width = 2.5f * density))
-    drawCircle(color, r * 0.35f, c)
-    if (selected) drawCircle(Highlight, r + 7 * density, c, style = Stroke(width = 1.5f * density))
-
+    // Dark under-stroke so brackets stay visible against bright sky.
+    drawBrackets(center, half, corner, stroke + 2f * density, Color.Black.copy(alpha = 0.45f))
+    drawBrackets(center, half, corner, stroke, color)
+    if (selected) {
+        // A small diamond in the middle marks the locked target, like a waypoint bug.
+        val d = 3.5f * density
+        drawPath(
+            Path().apply {
+                moveTo(center.x, center.y - d); lineTo(center.x + d, center.y)
+                lineTo(center.x, center.y + d); lineTo(center.x - d, center.y); close()
+            },
+            color,
+        )
+    }
     if (!withLabel) return
-    val line1 = p.ac.label
-    val line2 = buildString {
-        append(if (p.ac.onGround) "ground" else Fmt.alt(p.ac.displayAltFt))
-        append(" · ")
-        append(Fmt.distNm(p.enu.groundDistM))
-    }
-    val t1 = tm.measure(line1, labelStyleBold)
-    val t2 = tm.measure(line2, labelStyle)
-    val w = maxOf(t1.size.width, t2.size.width).toFloat()
-    val h = (t1.size.height + t2.size.height).toFloat()
-    val pad = 4 * density
-    val left = (c.x + r + 6 * density).coerceAtMost(size.width - w - pad)
-    val top = c.y - h / 2
-    drawRoundRect(
-        Color.Black.copy(alpha = if (selected) 0.6f else 0.4f),
+
+    // Tag text: 10 sp far → 15 sp close, in whole sizes so the text measurer's cache stays useful.
+    val big = (11 + (5 * near).roundToInt())
+    val small = big - 2
+    val ident = p.ac.label
+    val alt = if (p.ac.onGround) "GND" else Fmt.altShort(p.ac.displayAltFt) + Fmt.trendArrow(p.ac.verticalRateFpm)
+    val dist = Fmt.distShort(p.enu.groundDistM)
+    val t1 = tm.measure(ident, pfdText(big, color))
+    val t2 = tm.measure(alt, pfdText(small, c.text))
+    val t3 = tm.measure(dist, pfdText(small, c.value))
+    val w = maxOf(t1.size.width, t2.size.width, t3.size.width).toFloat()
+    val h = (t1.size.height + t2.size.height + t3.size.height).toFloat()
+    val pad = 3f * density
+    val gap = 5f * density
+    // Keep tags clear of the elevation tape on the right (62 dp wide + margins).
+    val rightLimit = size.width - 76f * density
+    val rightSide = center.x + half + gap + w + 2 * pad <= rightLimit || center.x < size.width / 2
+    val left = if (rightSide) center.x + half + gap + pad else center.x - half - gap - pad - w
+    val top = (center.y - h / 2).coerceIn(pad, size.height - h - pad)
+
+    drawRect(
+        Color.Black.copy(alpha = if (selected) 0.7f else 0.45f),
         topLeft = Offset(left - pad, top - pad), size = Size(w + 2 * pad, h + 2 * pad),
-        cornerRadius = CornerRadius(6 * density),
     )
-    drawText(t1, color = if (selected) Highlight else Color.White, topLeft = Offset(left, top))
+    if (selected) {
+        drawRect(color, topLeft = Offset(left - pad, top - pad), size = Size(w + 2 * pad, h + 2 * pad), style = Stroke(1f * density))
+    }
+    drawText(t1, topLeft = Offset(left, top))
     drawText(t2, topLeft = Offset(left, top + t1.size.height))
+    drawText(t3, topLeft = Offset(left, top + t1.size.height + t2.size.height))
 }
 
-private fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, tm: TextMeasurer) {
-    val inset = 28 * density
+private fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, stroke: Float, color: Color) {
+    val l = c.x - half; val r = c.x + half; val t = c.y - half; val b = c.y + half
+    val path = Path().apply {
+        moveTo(l, t + corner); lineTo(l, t); lineTo(l + corner, t)
+        moveTo(r - corner, t); lineTo(r, t); lineTo(r, t + corner)
+        moveTo(r, b - corner); lineTo(r, b); lineTo(r - corner, b)
+        moveTo(l + corner, b); lineTo(l, b); lineTo(l, b - corner)
+    }
+    drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Square))
+}
+
+/** Fixed centre symbol, like the G1000's aircraft reference: two wings and a dot. */
+private fun DrawScope.drawBoresight(c: PfdColors) {
+    val cx = size.width / 2; val cy = size.height / 2
+    val w = 3f * density
+    val shadow = Color.Black.copy(alpha = 0.5f)
+    for ((col, sw) in listOf(shadow to w + 2 * density, c.boresight to w)) {
+        drawLine(col, Offset(cx - 34 * density, cy), Offset(cx - 12 * density, cy), strokeWidth = sw)
+        drawLine(col, Offset(cx - 12 * density, cy), Offset(cx - 12 * density, cy + 7 * density), strokeWidth = sw)
+        drawLine(col, Offset(cx + 34 * density, cy), Offset(cx + 12 * density, cy), strokeWidth = sw)
+        drawLine(col, Offset(cx + 12 * density, cy), Offset(cx + 12 * density, cy + 7 * density), strokeWidth = sw)
+    }
+    drawCircle(shadow, 3.5f * density, Offset(cx, cy))
+    drawCircle(c.boresight, 2.5f * density, Offset(cx, cy))
+}
+
+private fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, c: PfdColors, tm: TextMeasurer) {
+    val inset = 30 * density
     val cx = size.width / 2; val cy = size.height / 2
     val dx = cos(p.sp.edgeAngle); val dy = -sin(p.sp.edgeAngle)
     val tx = if (abs(dx) < 1e-4f) Float.MAX_VALUE else (cx - inset) / abs(dx)
@@ -178,27 +237,28 @@ private fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, tm: TextMea
     val dir = Offset(dx, dy)
     val normal = Offset(-dy, dx)
     val len = (if (selected) 18f else 12f) * density
-    val path = Path().apply {
-        moveTo(tip.x, tip.y)
-        val back = tip - dir * len
-        lineTo(back.x + normal.x * len * 0.55f, back.y + normal.y * len * 0.55f)
-        lineTo(back.x - normal.x * len * 0.55f, back.y - normal.y * len * 0.55f)
-        close()
+    val color = trafficColor(p.ac, selected, c).copy(alpha = if (selected) 1f else 0.75f)
+    // Open chevron, matching the bracket line style.
+    val back = tip - dir * len
+    val chevron = Path().apply {
+        moveTo(back.x + normal.x * len * 0.6f, back.y + normal.y * len * 0.6f)
+        lineTo(tip.x, tip.y)
+        lineTo(back.x - normal.x * len * 0.6f, back.y - normal.y * len * 0.6f)
     }
-    val color = colorFor(p.ac, selected).copy(alpha = if (selected) 1f else 0.7f)
-    drawPath(path, color)
+    drawPath(chevron, Color.Black.copy(alpha = 0.45f), style = Stroke(width = 5f * density))
+    drawPath(chevron, color, style = Stroke(width = (if (selected) 3f else 2.2f) * density))
     if (selected) {
-        val label = tm.measure("${p.ac.label} · ${Fmt.distNm(p.enu.groundDistM)}", labelStyleBold)
-        val pos = tip - dir * (len + 10 * density)
+        val label = tm.measure("${p.ac.label} ${Fmt.distShort(p.enu.groundDistM)}", pfdText(13, c.selected))
+        val pos = tip - dir * (len + 12 * density)
         val left = (pos.x - label.size.width / 2).coerceIn(4 * density, size.width - label.size.width - 4 * density)
         val top = (pos.y - label.size.height / 2).coerceIn(4 * density, size.height - label.size.height - 4 * density)
-        drawText(label, color = Highlight, topLeft = Offset(left, top))
+        drawRect(Color.Black.copy(alpha = 0.6f), Offset(left - 3 * density, top), Size(label.size.width + 6 * density, label.size.height.toFloat()))
+        drawText(label, topLeft = Offset(left, top))
     }
 }
 
-/** Horizon line with compass points, so the user can see the overlay is lined up with the world. */
-private fun DrawScope.drawHorizon(projector: Projector, toSensor: Double, tm: TextMeasurer) {
-    val color = Color.White.copy(alpha = 0.35f)
+/** The true horizon, so the overlay can be seen to line up with the world. */
+private fun DrawScope.drawHorizon(projector: Projector, toSensor: Double, c: PfdColors) {
     var prev: ScreenPoint? = null
     var b = 0
     while (b <= 360) {
@@ -208,13 +268,7 @@ private fun DrawScope.drawHorizon(projector: Projector, toSensor: Double, tm: Te
         if (pv != null && !pv.x.isNaN() && !sp.x.isNaN() &&
             abs(pv.x - sp.x) < size.width * 2 && abs(pv.y - sp.y) < size.height * 2
         ) {
-            drawLine(color, Offset(pv.x, pv.y), Offset(sp.x, sp.y), strokeWidth = 1.5f * density)
-        }
-        if (b % 45 == 0 && b < 360 && sp.onScreen) {
-            val name = Fmt.cardinal(b.toDouble())
-            val t = tm.measure(name, labelStyleBold)
-            drawLine(color, Offset(sp.x, sp.y - 6 * density), Offset(sp.x, sp.y + 6 * density), strokeWidth = 2f * density)
-            drawText(t, color = Color.White.copy(alpha = 0.8f), topLeft = Offset(sp.x - t.size.width / 2, sp.y + 8 * density))
+            drawLine(c.horizon, Offset(pv.x, pv.y), Offset(sp.x, sp.y), strokeWidth = 1.5f * density)
         }
         prev = sp
         b += 5

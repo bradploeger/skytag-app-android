@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.arkturis.skytag.ui.PfdPalettes
 import com.arkturis.skytag.ui.SkyTagTheme
 import com.arkturis.skytag.ui.IntroScreen
 import com.arkturis.skytag.ui.SpotterScreen
@@ -31,12 +32,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContent { SkyTagTheme { App() } }
+        setContent {
+            val vm: SpotterViewModel = viewModel()
+            SkyTagTheme(PfdPalettes.byId(vm.settings.paletteId)) { App(vm) }
+        }
     }
 }
 
 @Composable
-private fun App(vm: SpotterViewModel = viewModel()) {
+private fun App(vm: SpotterViewModel) {
     val ctx = LocalContext.current
     fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
     fun locationGranted() = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
