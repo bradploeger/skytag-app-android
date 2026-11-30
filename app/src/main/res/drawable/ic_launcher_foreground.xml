@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder icon: a plane inside a targeting ring. Replace with final artwork before launch. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#7FD4FF"
+        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M54,30a24,24 0,1 1,0 48a24,24 0,1 1,0 -48z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,36 C55.6,36 56.5,37.6 56.5,39.5 L56.5,50 L70,58 L70,61.5 L56.5,57.5 L56.5,66 L60.5,69.5 L60.5,72 L54,70.2 L47.5,72 L47.5,69.5 L51.5,66 L51.5,57.5 L38,61.5 L38,58 L51.5,50 L51.5,39.5 C51.5,37.6 52.4,36 54,36 Z" />
+</vector>

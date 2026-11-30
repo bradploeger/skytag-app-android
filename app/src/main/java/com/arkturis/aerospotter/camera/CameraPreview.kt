@@ -1,0 +1,72 @@
+package com.arkturis.aerospotter.camera
+
+import android.hardware.camera2.CameraCharacteristics
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
+/** Optics of the back camera, used to match the overlay to the preview. */
+data class LensInfo(val focalMm: Float, val sensorLongMm: Float, val streamAspect: Float)
+
+/**
+ * Live camera preview only. No ImageCapture, VideoCapture or ImageAnalysis use case is bound,
+ * so frames are never saved, analysed or sent anywhere.
+ */
+@OptIn(ExperimentalCamera2Interop::class)
+@Composable
+fun CameraPreview(modifier: Modifier = Modifier, onLens: (LensInfo?) -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val previewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+    DisposableEffect(owner) {
+        val future = ProcessCameraProvider.getInstance(context)
+        var provider: ProcessCameraProvider? = null
+        future.addListener({
+            val p = runCatching { future.get() }.getOrNull() ?: return@addListener onLens(null)
+            provider = p
+            val preview = Preview.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .build(),
+                )
+                .build()
+            preview.setSurfaceProvider(previewView.surfaceProvider)
+            runCatching {
+                p.unbindAll()
+                val camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                val info = Camera2CameraInfo.from(camera.cameraInfo)
+                val focal = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
+                val size = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+                val res = preview.resolutionInfo?.resolution
+                val aspect = res?.let { maxOf(it.width, it.height).toFloat() / minOf(it.width, it.height) } ?: (4f / 3f)
+                onLens(
+                    if (focal != null && size != null && focal > 0f) {
+                        LensInfo(focal, maxOf(size.width, size.height), aspect)
+                    } else null,
+                )
+            }.onFailure { onLens(null) }
+        }, ContextCompat.getMainExecutor(context))
+        onDispose { provider?.unbindAll() }
+    }
+    AndroidView(factory = { previewView }, modifier = modifier)
+}

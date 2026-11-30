@@ -1,0 +1,91 @@
+package com.arkturis.aerospotter
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings as AndroidSettings
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.arkturis.aerospotter.ui.AeroSpotterTheme
+import com.arkturis.aerospotter.ui.IntroScreen
+import com.arkturis.aerospotter.ui.SpotterScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContent { AeroSpotterTheme { App() } }
+    }
+}
+
+@Composable
+private fun App(vm: SpotterViewModel = viewModel()) {
+    val ctx = LocalContext.current
+    fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
+    fun locationGranted() = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    var hasLocation by remember { mutableStateOf(locationGranted()) }
+    var hasPrecise by remember { mutableStateOf(granted(Manifest.permission.ACCESS_FINE_LOCATION)) }
+    var hasCamera by remember { mutableStateOf(granted(Manifest.permission.CAMERA)) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        hasLocation = locationGranted()
+        hasPrecise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        hasCamera = granted(Manifest.permission.CAMERA)
+        asked = true
+    }
+
+    // Pick up permissions granted from system Settings while the app was in the background.
+    LifecycleResumeEffect(Unit) {
+        hasLocation = locationGranted()
+        hasPrecise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        hasCamera = granted(Manifest.permission.CAMERA)
+        onPauseOrDispose { }
+    }
+
+    if (!hasLocation) {
+        IntroScreen(
+            askedBefore = asked,
+            onContinue = {
+                launcher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.CAMERA,
+                    ),
+                )
+            },
+            onOpenSettings = {
+                ctx.startActivity(
+                    Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            },
+        )
+    } else {
+        SpotterScreen(
+            vm = vm,
+            cameraGranted = hasCamera,
+            preciseLocation = hasPrecise,
+            onRequestCamera = { launcher.launch(arrayOf(Manifest.permission.CAMERA)) },
+        )
+    }
+}

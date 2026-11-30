@@ -1,0 +1,78 @@
+diff --git a/tools/airspace/proxy/README.md b/tools/airspace/proxy/README.md
+index 8bbbfde..ebb8eac 100644
+--- a/tools/airspace/proxy/README.md
++++ b/tools/airspace/proxy/README.md
+@@ -44,6 +44,22 @@ schedule on a best-effort basis and can skip hours, so the worker can start the
+ Each run of the timer makes one request to GitHub. The workflow then fetches the TFRs and
+ commits only when they changed. Failed starts show in the worker's logs.
+ 
++## Privacy settings (required for the AeroSpotter app)
++
++The relay also serves the AeroSpotter mobile app, which promises users that no location more
++precise than 0.1 degree, and no personal or device data, is ever saved or logged. The worker code
++keeps that promise (it rounds every location to 0.1 degree and logs nothing about requests), but
++Cloudflare can also record requests on its side if logging is switched on. In the dashboard, open the
++worker and check:
++
++- **Settings → Observability**: Workers Logs **off**, Traces **off**. (In `wrangler.toml`, the
++  equivalent is `[observability] enabled = false`.)
++- **Analytics & Logs → Logpush** (account and zone): no jobs that include this worker or `ads-b.arkturis.com`.
++- Don't attach Tail Workers or use `wrangler tail` against production; both stream full requests.
++
++Cloudflare necessarily sees each visitor's IP address in order to answer the request. It does not
++appear in anything the worker stores, and the upstream feeds only see Cloudflare's address.
++
+ ## Notes
+ 
+ - **Who can use it.** `ALLOWED_ORIGINS` at the top of `worker.js` lists the sites allowed to
+diff --git a/tools/airspace/proxy/worker.js b/tools/airspace/proxy/worker.js
+index e5d2d8d..671279c 100644
+--- a/tools/airspace/proxy/worker.js
++++ b/tools/airspace/proxy/worker.js
+@@ -4,6 +4,13 @@
+ // can't read them directly. This worker forwards one kind of request, "aircraft within R nautical
+ // miles of a point", adds CORS headers for the viewer's site, and caches each answer for a few
+ // seconds so several open tabs share one upstream call. Setup steps are in README.md next to this file.
++//
++// Privacy (also serves the AeroSpotter mobile app):
++//  - Locations are rounded to 0.1 degree (about 11 km) before they are used for anything, including the
++//    cache key and the upstream request, so nothing more precise is ever stored or passed on.
++//  - The worker never logs requests, IP addresses or locations. Keep Workers Logs / Observability, Traces
++//    and Logpush switched OFF for this worker in the Cloudflare dashboard (see README.md).
++//  - Upstream feeds see Cloudflare's address, not the user's: no client headers are forwarded.
+ 
+ // Sites allowed to use this relay. Add your own if you host a copy of the viewer elsewhere.
+ const ALLOWED_ORIGINS = [
+@@ -56,10 +63,13 @@ export default {
+ 
+     const m = new URL(request.url).pathname.match(/^\/v2\/point\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\/?$/);
+     if (!m) return new Response('Use /v2/point/{lat}/{lon}/{radius_nm}', { status: 404, headers: cors });
+-    // Round so nearby requests share a cache entry; ADS-B coverage doesn't care about the third decimal.
+-    const lat = Math.max(-90, Math.min(90, +m[1])).toFixed(2);
+-    const lon = Math.max(-180, Math.min(180, +m[2])).toFixed(2);
+-    const r = Math.max(1, Math.min(250, Math.round(+m[3])));
++    // Privacy: snap to a 0.1-degree grid (about 11 km). The AeroSpotter app already sends grid values; a
++    // request that wasn't on the grid gets its radius widened by the most the snap can move the centre
++    // (half a cell each way, about 4.3 nm), so it still covers the whole area that was asked for.
++    const onGrid = GRID_VALUE.test(m[1]) && GRID_VALUE.test(m[2]);
++    const lat = snap(Math.max(-90, Math.min(90, +m[1])));
++    const lon = snap(Math.max(-180, Math.min(180, +m[2])));
++    const r = Math.max(1, Math.min(250, Math.ceil(+m[3] + (onGrid ? 0 : 4.3))));
+ 
+     const cache = caches.default;
+     const key = new Request(`https://relay.cache/v2/point/${lat}/${lon}/${r}`);
+@@ -89,6 +99,14 @@ export default {
+   },
+ };
+ 
++const GRID_VALUE = /^-?\d+(?:\.\d)?$/;
++
++// Round to one decimal place and return it as text, e.g. 40.6449 -> "40.6", -0.04 -> "0.0".
++function snap(v) {
++  const r = Math.round(v * 10) / 10;
++  return (r === 0 ? 0 : r).toFixed(1);
++}
++
+ function withHeaders(res, extra, cacheState) {
+   const h = new Headers(res.headers);
+   for (const [k, v] of Object.entries(extra)) h.set(k, v);
