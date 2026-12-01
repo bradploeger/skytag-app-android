@@ -37,7 +37,10 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
             val code = conn.responseCode
             if (code != 200) throw IOException("Traffic service answered HTTP $code")
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            parse(body, System.currentTimeMillis())
+            // When the feeds are down the relay may answer with a recent cached copy; its Age header says
+            // how old, so positions are dated correctly and dead reckoning moves them on from there.
+            val ageMs = (conn.getHeaderField("Age")?.trim()?.toLongOrNull() ?: 0L).coerceIn(0L, 60L) * 1000
+            parse(body, System.currentTimeMillis() - ageMs)
         } finally {
             conn.disconnect()
         }
