@@ -16,7 +16,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-enum class TrafficStatus { WaitingForLocation, Loading, Live, Error }
+enum class TrafficStatus { WaitingForLocation, Loading, Live, Error,
+    /** The feed's daily quota is used up; polling is paused until [SpotterViewModel.pausedUntilMs]. */
+    Paused }
 
 /** User settings. Held in memory only and reset when the app closes: the app writes nothing to storage. */
 data class Settings(
@@ -41,6 +43,8 @@ class SpotterViewModel : ViewModel() {
         private set
     var lastUpdateMs by mutableLongStateOf(0L)
         private set
+    var pausedUntilMs by mutableLongStateOf(0L)
+        private set
     var settings by mutableStateOf(Settings())
     var selectedHex by mutableStateOf<String?>(null)
 
@@ -62,16 +66,24 @@ class SpotterViewModel : ViewModel() {
                     continue
                 }
                 if (traffic.isEmpty() && status != TrafficStatus.Error) status = TrafficStatus.Loading
+                var wait = POLL_MS
                 try {
                     traffic = client.fetch(CoarseLocation.of(u.lat, u.lon))
                     lastUpdateMs = System.currentTimeMillis()
                     status = TrafficStatus.Live
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: RetryLaterException) {
+                    // Respect the service's Retry-After (checking again at least every 5 minutes, so a
+                    // long pause ends promptly if the relay recovers sooner).
+                    wait = (e.seconds * 1000).coerceIn(ERROR_RETRY_MS, MAX_PAUSE_MS)
+                    pausedUntilMs = System.currentTimeMillis() + wait
+                    status = TrafficStatus.Paused
                 } catch (e: Exception) {
                     status = TrafficStatus.Error
+                    wait = ERROR_RETRY_MS
                 }
-                delay(if (status == TrafficStatus.Error) ERROR_RETRY_MS else POLL_MS)
+                delay(wait)
             }
         }
     }
@@ -87,7 +99,9 @@ class SpotterViewModel : ViewModel() {
     }
 
     private companion object {
-        const val POLL_MS = 5_000L
-        const val ERROR_RETRY_MS = 10_000L
+        /** 10 s: the relay caches each area for 10 s, and dead reckoning keeps markers moving in between. */
+        const val POLL_MS = 10_000L
+        const val ERROR_RETRY_MS = 15_000L
+        const val MAX_PAUSE_MS = 300_000L
     }
 }
