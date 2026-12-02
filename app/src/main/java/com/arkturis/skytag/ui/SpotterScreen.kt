@@ -154,6 +154,7 @@ private fun DataBar(vm: SpotterViewModel, frame: OverlayFrame, nowMs: Long) {
         TrafficStatus.Loading -> "LOADING" to c.advisory
         TrafficStatus.Live -> "LIVE ${((nowMs - vm.lastUpdateMs) / 1000).coerceAtLeast(0)}s" to c.value
         TrafficStatus.Error -> "NO DATA" to c.warning
+        TrafficStatus.Paused -> "FEED PAUSED ${((vm.pausedUntilMs - nowMs) / 1000).coerceAtLeast(0)}s" to c.advisory
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp).pfdPanel(c).padding(horizontal = 8.dp, vertical = 5.dp),
