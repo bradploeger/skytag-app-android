@@ -8,9 +8,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.arkturis.skytag.data.AdsbClient
 import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.privacy.CoarseLocation
 import com.arkturis.skytag.sensors.UserPosition
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -49,6 +51,10 @@ class SpotterViewModel : ViewModel() {
     var selectedHex by mutableStateOf<String?>(null)
 
     private var pollJob: Job? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { Names.preload() }
+    }
 
     fun onLocation(p: UserPosition) {
         user = p

@@ -56,6 +56,7 @@ object Fmt {
     }
     fun source(s: String?): String = when {
         s == null -> "—"
+        s == "forecast" -> "Forecast (ADS-B + radar)"
         s.startsWith("adsb") -> "ADS-B"
         s.startsWith("mlat") -> "MLAT (multilateration)"
         s.startsWith("tisb") -> "TIS-B"

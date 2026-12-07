@@ -70,7 +70,8 @@ anywhere in the system.
 - The radius is fixed (60 nm = largest range 55 nm + worst-case 4.3 nm cell offset), so it reveals
   nothing and nearby users share the relay's cache.
 - Android's default User-Agent includes the phone model and build; the app replaces it with
-  `SkyTag/1`. No cookies, IDs, API keys or query parameters.
+  `SkyTag/1`. No cookies, IDs or API keys. The only query parameter is `path=1`, the same for
+  everyone, which returns forecast paths for all aircraft in the area (never just the one tapped).
 - Writes nothing to storage: no preferences, files or databases (settings reset on close). Backup and
   device transfer are disabled.
 - No analytics, crash reporting, ads, Firebase or Google Play services. Location uses the platform

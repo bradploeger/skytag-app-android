@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -50,6 +51,8 @@ class OverlayFrame {
 
 private const val MAX_LABELS = 25
 private const val MAX_EDGE_ARROWS = 5
+private const val FORECAST_MIN = 5
+private const val FORECAST_STEP_S = 10.0
 private val EMERGENCY_SQUAWKS = setOf("7500", "7600", "7700")
 
 /**
@@ -125,6 +128,12 @@ fun SkyOverlay(
         out.items = items
 
         val selected = vm.selectedHex
+        // Where the selected aircraft is expected to fly in the next 5 minutes, under the brackets.
+        items.firstOrNull { it.ac.hex == selected }?.let { p ->
+            val ahead = p.ac.pathAhead(now, u.heightM, u.geoidSepM, aheadS = FORECAST_MIN * 60.0, stepS = FORECAST_STEP_S)
+                .map { projector.project(frame.toEnu(it).rotatedBearing(toSensor)) }
+            drawForecast(ahead, trafficColor(p.ac, true, colors), colors, measurer)
+        }
         val onScreen = items.filter { it.sp.onScreen }
         val labelled = onScreen.sortedBy { it.enu.rangeM }.take(MAX_LABELS).map { it.ac.hex }.toHashSet()
         for (p in onScreen) {
@@ -138,6 +147,41 @@ fun SkyOverlay(
         val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
             offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
         for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
+    }
+}
+
+/** Dashed line through [pts] (one every [FORECAST_STEP_S] seconds, starting at the aircraft), with a dot and label each minute. */
+private fun DrawScope.drawForecast(pts: List<ScreenPoint>, color: Color, c: PfdColors, tm: TextMeasurer) {
+    if (pts.size < 2) return
+    // Points behind the camera have no place on screen, and those far off to the side blow up: leave gaps there.
+    fun drawable(p: ScreenPoint) = !p.x.isNaN() && abs(p.x) < size.width * 4 && abs(p.y) < size.height * 4
+    val line = Path()
+    var pen = false
+    for (p in pts) {
+        if (!drawable(p)) { pen = false; continue }
+        if (pen) line.lineTo(p.x, p.y) else line.moveTo(p.x, p.y)
+        pen = true
+    }
+    val dash = PathEffect.dashPathEffect(floatArrayOf(10f * density, 7f * density))
+    drawPath(line, Color.Black.copy(alpha = 0.45f), style = Stroke(width = 5f * density, pathEffect = dash))
+    drawPath(line, color, style = Stroke(width = 2.6f * density, pathEffect = dash))
+
+    val perMinute = (60 / FORECAST_STEP_S).toInt()
+    var last: Offset? = null
+    for (m in 1..FORECAST_MIN) {
+        val p = pts.getOrNull(m * perMinute) ?: break
+        if (!p.onScreen) continue
+        val at = Offset(p.x, p.y)
+        drawCircle(Color.Black.copy(alpha = 0.5f), 5f * density, at)
+        drawCircle(color, 3.5f * density, at)
+        // Far-off traffic covers little sky in 5 minutes: skip labels that would pile up.
+        if (last != null && (at - last).getDistance() < 34f * density) continue
+        val t = tm.measure("+${m}M", pfdText(11, c.text))
+        val left = (at.x + 8f * density).coerceAtMost(size.width - t.size.width)
+        val top = (at.y - t.size.height - 3f * density).coerceIn(0f, (size.height - t.size.height).coerceAtLeast(0f))
+        drawRect(Color.Black.copy(alpha = 0.45f), Offset(left - 2f * density, top), Size(t.size.width + 4f * density, t.size.height.toFloat()))
+        drawText(t, topLeft = Offset(left, top))
+        last = at
     }
 }
 

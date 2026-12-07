@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.arkturis.skytag.Settings
 import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.geo.Enu
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -47,6 +48,7 @@ import kotlin.math.roundToInt
 fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalPfd.current
     val ctx = LocalContext.current
+    val flight = Names.flight(ac.callsign)
     val maxH = (LocalConfiguration.current.screenHeightDp * 0.42f).dp
     Column(modifier.fillMaxWidth().heightIn(max = maxH).pfdPanel(c, highlight = c.selected)) {
         // Title bar
@@ -56,12 +58,12 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
         ) {
             Text("TARGET", style = pfdText(11, c.text, bold = false))
             Spacer(Modifier.width(8.dp))
-            Text(ac.label, style = pfdText(17, trafficColor(ac, true, c)), modifier = Modifier.weight(1f))
+            Text(flight ?: ac.label, style = pfdText(17, trafficColor(ac, true, c)), modifier = Modifier.weight(1f))
             Softkey("CLR", Modifier.width(64.dp), onClick = onClose)
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp)) {
-            val sub = listOfNotNull(ac.typeDescription ?: ac.typeCode, ac.operator).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub.uppercase(), style = pfdText(12, c.text, bold = false))
+            Text(Names.type(ac), style = pfdText(15, c.text))
+            if (flight == null && ac.operator != null) Text(ac.operator.uppercase(), style = pfdText(12, c.text, bold = false))
             val emergency = when {
                 ac.squawk == "7700" || ac.emergency == "general" -> "EMERGENCY 7700"
                 ac.squawk == "7600" || ac.emergency == "nordo" -> "RADIO FAILURE 7600"
@@ -84,13 +86,14 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
             DataRow("VS", Fmt.vrate(ac.verticalRateFpm).uppercase())
             DataRow("GS", Fmt.speed(ac.groundSpeedKt).uppercase())
             DataRow("TRK", ac.trackDeg?.let { "${Fmt.deg(it)} ${Fmt.cardinal(it)}" } ?: "---")
+            if (flight != null) DataRow("CALL", ac.label)
             DataRow("REG", ac.registration ?: "---")
             DataRow("TYPE", ac.typeCode ?: "---")
             ac.year?.let { DataRow("BUILT", it) }
             DataRow("SQK", ac.squawk ?: "---")
             DataRow("ICAO", ac.hex.uppercase(Locale.US))
             DataRow("SRC", Fmt.source(ac.source).uppercase())
-            DataRow("AGE", "${((nowMs - ac.positionTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)}S")
+            DataRow("AGE", "${((nowMs - ac.reportTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)}S")
             if (ac.military) DataRow("FLAG", "MILITARY")
             Spacer(Modifier.height(6.dp))
             Softkey("TRACK ON GLOBE.ADSB.LOL", Modifier.fillMaxWidth()) {
