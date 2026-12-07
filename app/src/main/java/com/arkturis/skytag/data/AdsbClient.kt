@@ -21,6 +21,9 @@ import kotlin.math.ceil
  *  - no cookies, identifiers, API keys or query parameters.
  * Responses are not cached on the phone.
  */
+/** The traffic service asked us to wait [seconds] before trying again. */
+class RetryLaterException(val seconds: Long) : IOException("Traffic service busy; retry in $seconds s")
+
 class AdsbClient(private val baseUrl: String = RELAY_BASE) {
 
     suspend fun fetch(cell: CoarseCell): List<Aircraft> = withContext(Dispatchers.IO) {
@@ -35,6 +38,11 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
             conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept", "application/json")
             val code = conn.responseCode
+            if (code == 429 || code == 503) {
+                // The relay (or the feed behind it) is out of quota and says when to come back.
+                val wait = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+                throw RetryLaterException(wait ?: 60L)
+            }
             if (code != 200) throw IOException("Traffic service answered HTTP $code")
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             // When the feeds are down the relay may answer with a recent cached copy; its Age header says
