@@ -18,13 +18,15 @@ import kotlin.math.ceil
  *  - a fixed radius, identical for every user, so nearby users share the relay's cache;
  *  - a generic User-Agent naming the app, replacing Android's default, which includes the phone
  *    model, Android version and build number;
- *  - no cookies, identifiers, API keys or query parameters.
+ *  - `path=1`, the same for every user, which asks for forecast paths. Paths come for all aircraft at
+ *    once, so the service never learns which one the user tapped;
+ *  - no cookies, identifiers, API keys or other query parameters.
  * Responses are not cached on the phone.
  */
 class AdsbClient(private val baseUrl: String = RELAY_BASE) {
 
     suspend fun fetch(cell: CoarseCell): List<Aircraft> = withContext(Dispatchers.IO) {
-        val url = URI("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/$REQUEST_RADIUS_NM").toURL()
+        val url = URI("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/$REQUEST_RADIUS_NM?path=1").toURL()
         val conn = url.openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "GET"
@@ -67,6 +69,9 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
                 val hex = a.str("hex") ?: continue
                 val seenPos = a.num("seen_pos") ?: a.num("seen") ?: 0.0
                 if (seenPos > 60) continue // stale position
+                // The forecast feed gives the position for right now; a plain ADS-B feed gives it as of seen_pos.
+                val forecast = a.str("type") == "forecast"
+                val reportMs = receivedAtMs - (seenPos * 1000).toLong()
                 val baroRaw = if (a.isNull("alt_baro")) null else a.opt("alt_baro")
                 val onGround = baroRaw is String && baroRaw.equals("ground", ignoreCase = true)
                 out += Aircraft(
@@ -90,11 +95,37 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
                     emergency = a.str("emergency")?.takeUnless { it == "none" },
                     source = a.str("type"),
                     military = ((a.num("dbFlags")?.toInt() ?: 0) and 1) != 0,
-                    positionTimeMs = receivedAtMs - (seenPos * 1000).toLong(),
+                    positionTimeMs = if (forecast) receivedAtMs else reportMs,
+                    reportTimeMs = reportMs,
+                    path = if (forecast && !onGround) parsePath(a) else emptyList(),
                 )
             }
             // The feed occasionally lists an aircraft twice (e.g. ADS-B and MLAT); keep the freshest.
-            return out.groupBy { it.hex }.map { (_, v) -> v.maxBy { it.positionTimeMs } }
+            return out.groupBy { it.hex }.map { (_, v) -> v.maxBy { it.reportTimeMs } }
+        }
+
+        /** "path": [[seconds from now, lat, lon, alt ft, ...], ...], cut off at the expected landing time if there is one. */
+        private fun parsePath(a: JSONObject): List<PathPoint> {
+            val arr = a.optJSONArray("path") ?: return emptyList()
+            val landsIn = a.optJSONObject("forecast")?.num("arrive_s")
+            val out = ArrayList<PathPoint>(arr.length())
+            for (i in 0 until arr.length()) {
+                val p = arr.optJSONArray(i) ?: continue
+                val v = DoubleArray(4) { p.optDouble(it, Double.NaN) }
+                val lastT = out.lastOrNull()?.tS ?: 0.0
+                if (v.any { !it.isFinite() } || v[0] <= lastT) continue
+                val pt = PathPoint(v[0], v[1], v[2], v[3])
+                if (landsIn != null && pt.tS >= landsIn) {
+                    val from = out.lastOrNull() ?: PathPoint(0.0, a.num("lat") ?: pt.lat, a.num("lon") ?: pt.lon, a.num("alt_baro") ?: pt.altFt)
+                    val f = ((landsIn - from.tS) / (pt.tS - from.tS)).coerceIn(0.0, 1.0)
+                    if (landsIn > from.tS) {
+                        out += PathPoint(landsIn, from.lat + (pt.lat - from.lat) * f, from.lon + (pt.lon - from.lon) * f, from.altFt + (pt.altFt - from.altFt) * f)
+                    }
+                    break
+                }
+                out += pt
+            }
+            return out
         }
 
         private fun JSONObject.str(key: String): String? =
