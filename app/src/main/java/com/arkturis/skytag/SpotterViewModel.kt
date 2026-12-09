@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.arkturis.skytag.data.AdsbClient
 import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.data.Names
+import com.arkturis.skytag.data.RetryLaterException
 import com.arkturis.skytag.privacy.CoarseLocation
 import com.arkturis.skytag.sensors.UserPosition
 import kotlinx.coroutines.CancellationException
