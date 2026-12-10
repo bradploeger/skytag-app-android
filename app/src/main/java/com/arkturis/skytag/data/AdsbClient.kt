@@ -60,6 +60,9 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
         const val RELAY_BASE = "https://ads-b.arkturis.com"
         const val USER_AGENT = "SkyTag/1"
 
+        /** Aircraft without a forecast are shown at their last real position for at most this long, s. */
+        const val OBSERVED_MAX_S = 120.0
+
         /** Largest viewing range offered in the app, nm. */
         const val MAX_RANGE_NM = 55
 
@@ -76,9 +79,10 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
                 val lon = a.num("lon") ?: continue
                 val hex = a.str("hex") ?: continue
                 val seenPos = a.num("seen_pos") ?: a.num("seen") ?: 0.0
-                if (seenPos > 60) continue // stale position
-                // The forecast feed gives the position for right now; a plain ADS-B feed gives it as of seen_pos.
+                // "forecast": a position for right now along FAA route data (its last real report may be
+                // older). Anything else is a real report as of seen_pos, shown only while it is recent.
                 val forecast = a.str("type") == "forecast"
+                if (!forecast && seenPos > OBSERVED_MAX_S) continue
                 val reportMs = receivedAtMs - (seenPos * 1000).toLong()
                 val baroRaw = if (a.isNull("alt_baro")) null else a.opt("alt_baro")
                 val onGround = baroRaw is String && baroRaw.equals("ground", ignoreCase = true)

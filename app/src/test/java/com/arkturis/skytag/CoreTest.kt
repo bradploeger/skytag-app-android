@@ -109,16 +109,15 @@ class CoreTest {
         assertEquals(2400f * 5.5f / 7.4f, f, 0.01f)
     }
 
-    @Test fun deadReckoning() {
+    @Test fun noDeadReckoning() {
         val ac = com.arkturis.skytag.data.Aircraft(
             hex = "abc123", callsign = "TEST1", registration = null, typeCode = null, typeDescription = null,
             operator = null, year = null, category = null, lat = 40.0, lon = -74.0, altGeomFt = 10_000, altBaroFt = 9_900,
-            onGround = false, groundSpeedKt = 360.0, trackDeg = 90.0, verticalRateFpm = 0, squawk = null,
+            onGround = false, groundSpeedKt = 360.0, trackDeg = 90.0, verticalRateFpm = 2000, squawk = null,
             emergency = null, source = null, military = false, positionTimeMs = 0L,
         )
-        val p = ac.positionAt(10_000L, 0.0, 0.0) // 10 s at 360 kt = 1 nm east
-        val enu = EnuFrame(GeoPoint(40.0, -74.0, 10_000 * 0.3048)).toEnu(p)
-        assertEquals(NM_TO_M, enu.e, NM_TO_M * 0.005) // spherical dead reckoning vs ellipsoid: within 0.5%
+        val p = ac.positionAt(10_000L, 0.0, 0.0) // no forecast path: stays at the reported position and height
+        assertEquals(40.0, p.lat, 1e-12); assertEquals(-74.0, p.lon, 1e-12)
         assertEquals(10_000 * 0.3048, p.hM, 1e-6)
     }
 }
