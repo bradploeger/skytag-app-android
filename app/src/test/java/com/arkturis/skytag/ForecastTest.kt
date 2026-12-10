@@ -40,11 +40,21 @@ class ForecastTest {
         assertTrue(soon.path.isEmpty())
     }
 
-    @Test fun straightLineWithoutForecast() {
-        val line = one(""","type":"adsb_icao"""").pathAhead(75_000L, 0.0, 0.0)
-        assertEquals(31, line.size) // 5 min at 360 kt = 30 nm east
-        assertEquals(40.0, line.last().lat, 0.01)
-        assertEquals(30.0 / 60 / Math.cos(Math.toRadians(40.0)), line.last().lon + 74.0, 0.01)
+    @Test fun noStraightLineWithoutForecast() {
+        // Without FAA route data there is no forecast: no line ahead, and the aircraft stays where it was seen.
+        val a = one(""","type":"observed"""")
+        assertTrue(a.pathAhead(75_000L, 0.0, 0.0).isEmpty())
+        val p = a.positionAt(160_000L, 0.0, 0.0) // 85 s after the report, at 360 kt
+        assertEquals(40.0, p.lat, 1e-12); assertEquals(-74.0, p.lon, 1e-12)
+        assertEquals(10_000 * 0.3048, p.hM, 1e-6)
+    }
+
+    @Test fun observedOnlyWhileRecent() {
+        val fresh = """{"hex":"a1","type":"observed","lat":40.0,"lon":-74.0,"seen_pos":110}"""
+        val old = """{"hex":"a2","type":"observed","lat":40.0,"lon":-74.0,"seen_pos":130}"""
+        val routed = """{"hex":"a3","type":"forecast","lat":40.0,"lon":-74.0,"seen_pos":700,"path":[[60,40.1,-74.0,11000]]}"""
+        val got = AdsbClient.parse("""{"ac":[$fresh,$old,$routed]}""", 100_000L).map { it.hex }.toSet()
+        assertEquals(setOf("a1", "a3"), got) // a forecast is kept however old its last report
     }
 
     @Test fun names() {

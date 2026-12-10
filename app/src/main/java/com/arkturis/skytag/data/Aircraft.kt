@@ -1,9 +1,7 @@
 package com.arkturis.skytag.data
 
 import com.arkturis.skytag.geo.FT_TO_M
-import com.arkturis.skytag.geo.Geo
 import com.arkturis.skytag.geo.GeoPoint
-import com.arkturis.skytag.geo.KT_TO_MPS
 
 /** A point on a forecast path: [tS] seconds after the aircraft's own position time, at [altFt] feet. */
 data class PathPoint(val tS: Double, val lat: Double, val lon: Double, val altFt: Double)
@@ -47,30 +45,36 @@ data class Aircraft(
     val displayAltFt: Int? get() = if (onGround) null else (altBaroFt ?: altGeomFt)
 
     /**
-     * Estimated position at [nowMs], moved on from the feed's position for up to [maxExtrapolateS]
-     * seconds, so markers move smoothly between feed updates. Follows the forecast [path] if there is
-     * one, otherwise the last track at the last ground speed.
+     * Position at [nowMs]. Aircraft with a forecast [path] (the feed only sends one when it has FAA
+     * flight-plan data) move along it, so markers move smoothly between feed updates. Every other
+     * aircraft stays exactly where it was last reported: no straight-line extrapolation.
      *
      * [userHeightM] and [geoidSepM] are only used to fill in heights the feed doesn't give:
      * aircraft on the ground are placed at the user's height, and pressure altitude is treated as
      * height above sea level and moved onto the ellipsoid with the local geoid separation.
      */
-    fun positionAt(nowMs: Long, userHeightM: Double, geoidSepM: Double, maxExtrapolateS: Double = 30.0): GeoPoint {
-        return pointAfter(((nowMs - positionTimeMs) / 1000.0).coerceIn(0.0, maxExtrapolateS), userHeightM, geoidSepM)
+    fun positionAt(nowMs: Long, userHeightM: Double, geoidSepM: Double): GeoPoint {
+        return pointAfter(((nowMs - positionTimeMs) / 1000.0).coerceIn(0.0, pathEndS), userHeightM, geoidSepM)
     }
 
+    /** How far ahead the forecast path runs (s after [positionTimeMs]); 0 without one. */
+    private val pathEndS: Double get() = if (onGround) 0.0 else path.lastOrNull()?.tS ?: 0.0
+
+    /** True when the feed gave a forecast from FAA route data. */
+    val hasForecast: Boolean get() = !onGround && path.isNotEmpty()
+
     /**
-     * Points along the flight from its displayed position at [nowMs] to [aheadS] seconds later, every
-     * [stepS] seconds. Ends sooner if the forecast does (the aircraft is expected to land). Empty for
-     * aircraft on the ground or with no direction of travel.
+     * Points along the forecast path from the displayed position at [nowMs] to [aheadS] seconds later,
+     * every [stepS] seconds. Ends sooner if the forecast does (the aircraft is expected to land). Empty
+     * without a forecast from FAA data.
      */
     fun pathAhead(
         nowMs: Long, userHeightM: Double, geoidSepM: Double,
-        aheadS: Double = 300.0, stepS: Double = 10.0, maxExtrapolateS: Double = 30.0,
+        aheadS: Double = 300.0, stepS: Double = 10.0,
     ): List<GeoPoint> {
-        if (onGround || (path.isEmpty() && (groundSpeedKt == null || trackDeg == null || groundSpeedKt < 20))) return emptyList()
-        val from = ((nowMs - positionTimeMs) / 1000.0).coerceIn(0.0, maxExtrapolateS)
-        val until = if (path.isEmpty()) from + aheadS else minOf(from + aheadS, path.last().tS)
+        if (!hasForecast) return emptyList()
+        val from = ((nowMs - positionTimeMs) / 1000.0).coerceIn(0.0, pathEndS)
+        val until = minOf(from + aheadS, pathEndS)
         if (until <= from) return emptyList()
         val out = ArrayList<GeoPoint>()
         var i = 0
@@ -79,12 +83,11 @@ data class Aircraft(
         return out
     }
 
-    /** Position [dt] seconds after [positionTimeMs]. */
+    /** Position [dt] seconds after [positionTimeMs]: along the forecast path, or the reported position. */
     private fun pointAfter(dt: Double, userHeightM: Double, geoidSepM: Double): GeoPoint {
-        var climbFt = if (onGround || verticalRateFpm == null) 0.0 else verticalRateFpm / 60.0 * minOf(dt, MAX_CLIMB_S)
+        var climbFt = 0.0
         var la = lat; var lo = lon
-        val gs = groundSpeedKt; val trk = trackDeg
-        if (!onGround && path.isNotEmpty()) {
+        if (hasForecast) {
             val startFt = (altBaroFt ?: altGeomFt)?.toDouble() ?: path.first().altFt
             val k = path.indexOfFirst { it.tS >= dt }.let { if (it < 0) path.lastIndex else it }
             val b = path[k]
@@ -93,9 +96,6 @@ data class Aircraft(
             la = a.lat + (b.lat - a.lat) * f
             lo = a.lon + (b.lon - a.lon) * f
             climbFt = a.altFt + (b.altFt - a.altFt) * f - startFt
-        } else if (!onGround && gs != null && trk != null && gs > 0 && dt > 0) {
-            val p = Geo.destination(lat, lon, trk, gs * KT_TO_MPS * dt)
-            la = p.first; lo = p.second
         }
         val h = when {
             onGround -> altGeomFt?.let { it * FT_TO_M } ?: userHeightM
@@ -104,10 +104,5 @@ data class Aircraft(
             else -> userHeightM
         }
         return GeoPoint(la, lo, h + climbFt * FT_TO_M)
-    }
-
-    private companion object {
-        /** With no forecast to follow, a climb or descent is continued this long, then held level. */
-        const val MAX_CLIMB_S = 120.0
     }
 }

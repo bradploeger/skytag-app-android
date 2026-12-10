@@ -13,7 +13,7 @@ class ParserTest {
        "ownOp":"DELTA AIR LINES INC","year":"2018","alt_baro":35000,"alt_geom":35550,"gs":452.1,"track":271.4,
        "baro_rate":-64,"squawk":"3421","emergency":"none","category":"A3","lat":40.71,"lon":-73.9,"seen_pos":1.5,"seen":0.4},
       {"hex":"~2c0f1e","type":"tisb_trackfile","alt_baro":"ground","gs":12,"lat":40.64,"lon":-73.78,"seen_pos":3,"flight":null},
-      {"hex":"ae1234","dbFlags":1,"alt_baro":12000,"lat":40.8,"lon":-74.1,"seen_pos":90},
+      {"hex":"ae1234","dbFlags":1,"alt_baro":12000,"lat":40.8,"lon":-74.1,"seen_pos":150},
       {"hex":"nopos","alt_baro":5000}
     ]}
     """.trimIndent()
