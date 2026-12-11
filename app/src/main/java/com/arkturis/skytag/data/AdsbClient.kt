@@ -20,13 +20,19 @@ import kotlin.math.ceil
  *    model, Android version and build number;
  *  - `path=1`, the same for every user, which asks for forecast paths. Paths come for all aircraft at
  *    once, so the service never learns which one the user tapped;
+ *  - an X-SkyTag-Auth header ([RequestAuth]): a TOTP code that is the same for every copy of the app
+ *    at any moment, so the server can tell SkyTag from bots without telling users apart;
  *  - no cookies, identifiers, API keys or other query parameters.
  * Responses are not cached on the phone.
  */
 /** The traffic service asked us to wait [seconds] before trying again. */
 class RetryLaterException(val seconds: Long) : IOException("Traffic service busy; retry in $seconds s")
 
-class AdsbClient(private val baseUrl: String = RELAY_BASE) {
+class AdsbClient(
+    private val baseUrl: String = RELAY_BASE,
+    /** Shared TOTP secret (hex) from the build; empty in development builds, which then send no code. */
+    private val authSecretHex: String = "",
+) {
 
     suspend fun fetch(cell: CoarseCell): List<Aircraft> = withContext(Dispatchers.IO) {
         val url = URI("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/$REQUEST_RADIUS_NM?path=1").toURL()
@@ -39,6 +45,7 @@ class AdsbClient(private val baseUrl: String = RELAY_BASE) {
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept", "application/json")
+            RequestAuth.header(authSecretHex, System.currentTimeMillis())?.let { conn.setRequestProperty(RequestAuth.HEADER, it) }
             val code = conn.responseCode
             if (code == 429 || code == 503) {
                 // The relay (or the feed behind it) is out of quota and says when to come back.
