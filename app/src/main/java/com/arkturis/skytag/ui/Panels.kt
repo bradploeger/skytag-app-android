@@ -242,6 +242,20 @@ fun SettingsSheet(
                 style = pfdText(12, c.text, bold = false),
             )
             Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("SHOW SUN AND MOON", style = pfdText(13, c.text))
+                    Text(
+                        "Marks them in the main view. If a marker isn't on the real sun or moon, aircraft labels " +
+                            "are off by the same amount: time to sight again.",
+                        style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
+                    )
+                }
+                Switch(
+                    checked = settings.showSunMoon, onCheckedChange = { onChange(settings.copy(showSunMoon = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
+                )
+            }
             Text(
                 "Or adjust by hand: point at an aircraft you can see. If its marker sits to one side, adjust the " +
                     "compass. If markers are right in the middle but drift apart toward the edges, adjust the scale.",
