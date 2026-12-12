@@ -31,6 +31,7 @@ class SettingsStore(private val context: Context) {
             p[floatPreferencesKey(Settings.K_SCALE)] = s.scale
             p[floatPreferencesKey(Settings.K_OFFSET)] = s.headingOffsetDeg
             p[booleanPreferencesKey(Settings.K_GROUND)] = s.showGround
+            p[booleanPreferencesKey(Settings.K_SUN_MOON)] = s.showSunMoon
             p[stringPreferencesKey(Settings.K_PALETTE)] = s.paletteId
             p[stringPreferencesKey(Settings.K_SKIN)] = s.skinId
         }

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -99,27 +100,86 @@ fun DrawScope.drawSighting(
         drawText(t, topLeft = Offset(ex - t.size.width / 2, ey + 14 * density))
         return
     }
-    val r = max((sf.sight.diameterDeg / 2 * pxPerDeg).toFloat(), 1.5f * density)
-    if (sf.sight.body == Astro.Body.MOON) {
-        val limb = brightLimbAngle(sf, sunDir, toSensor, p0)
-        drawPhase(p, r, sf.sight.illuminated, limb, col)
+    if (session.step == SightingSession.Step.SCALE) drawScaleTargets(p, name, c, tm)
+    drawBody(p, p0, sf.sight, sunDir, toSensor, sf.projector, pxPerDeg, col, ring = 22 * density, label = name, labelSize = 11, tm = tm)
+}
+
+/** Where to put the body for the scale sighting, as a fraction of half the screen height from centre. */
+const val SCALE_TARGET_FRAC = 0.7f
+
+/**
+ * Two dashed target circles, above and below the centre, for the scale step. The one the marker is in
+ * turns green.
+ */
+private fun DrawScope.drawScaleTargets(marker: Offset, name: String, c: PfdColors, tm: TextMeasurer) {
+    val cx = size.width / 2; val cy = size.height / 2
+    val r = 30 * density
+    val dash = PathEffect.dashPathEffect(floatArrayOf(7 * density, 5 * density))
+    for (sgn in listOf(-1f, 1f)) {
+        val ctr = Offset(cx, cy + sgn * SCALE_TARGET_FRAC * size.height / 2)
+        val on = (marker - ctr).getDistance() <= r
+        val col = if (on) c.value else c.boresight
+        drawCircle(Color.Black.copy(alpha = 0.45f), r, ctr, style = Stroke(3.5f * density))
+        drawCircle(col, r, ctr, style = Stroke(2f * density, pathEffect = if (on) null else dash))
+        drawCircle(col, 2f * density, ctr)
+        val t = tm.measure(if (on) "ON TARGET" else "PUT THE $name HERE", monoText(11, col))
+        val ty = if (sgn < 0) ctr.y + r + 4 * density else ctr.y - r - 4 * density - t.size.height
+        drawText(t, topLeft = Offset(ctr.x - t.size.width / 2, ty))
+    }
+}
+
+/**
+ * The body at its true size (and, for the Moon, phase and tilt) at [p], with a finder ring and label.
+ * [p0] is where the body itself projects, used to orient the Moon's lit side.
+ */
+fun DrawScope.drawBody(
+    p: Offset, p0: Offset, sight: Astro.Sighting, sunDir: Enu?, toSensor: Double, projector: Projector,
+    pxPerDeg: Float, col: Color, ring: Float, label: String, labelSize: Int, tm: TextMeasurer,
+) {
+    val r = max((sight.diameterDeg / 2 * pxPerDeg).toFloat(), 1.5f * density)
+    if (sight.body == Astro.Body.MOON) {
+        drawPhase(p, r, sight.illuminated, brightLimbAngle(sight, projector, sunDir, toSensor, p0), col)
     } else {
         drawCircle(col, r, p)
     }
-    val ring = 22 * density
     drawCircle(Color.Black.copy(alpha = 0.45f), ring, p, style = Stroke(3.5f * density))
     drawCircle(col, ring, p, style = Stroke(1.5f * density))
     for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
         drawLine(col, Offset(p.x + dx * (ring + 3 * density), p.y + dy * (ring + 3 * density)), Offset(p.x + dx * (ring + 10 * density), p.y + dy * (ring + 10 * density)), strokeWidth = 1.5f * density)
     }
-    val t = tm.measure(name, monoText(11, col))
+    val t = tm.measure(label, monoText(labelSize, col))
     drawText(t, topLeft = Offset(p.x + ring + 6 * density, p.y - ring - t.size.height / 2))
 }
 
+/**
+ * Sun and Moon in the main view (Setup → SHOW SUN AND MOON), drawn where the compass puts them. If the
+ * marker isn't on the real disc, the compass needs calibrating, and aircraft labels will be off by the
+ * same amount.
+ */
+fun DrawScope.drawSkyBodies(
+    nowMs: Long, lat: Double, lon: Double, heightM: Double, projector: Projector, toSensor: Double,
+    pxPerDeg: Float, c: PfdColors, tm: TextMeasurer,
+) {
+    val sun = Astro.sight(Astro.Body.SUN, nowMs, lat, lon, heightM)
+    val moon = Astro.sight(Astro.Body.MOON, nowMs, lat, lon, heightM)
+    for (b in listOf(sun, moon)) {
+        if (b.elevationDeg < -1.0) continue
+        val sp = projector.project(b.dir.rotatedBearing(toSensor))
+        if (!sp.onScreen) continue
+        val at = Offset(sp.x, sp.y)
+        val isSun = b.body == Astro.Body.SUN
+        drawBody(
+            at, at, b, if (isSun) null else sun.dir, toSensor, projector, pxPerDeg,
+            col = if (isSun) c.advisory else c.text, ring = 14 * density,
+            label = if (isSun) "SUN" else "MOON", labelSize = 10, tm = tm,
+        )
+    }
+}
+
 /** Screen angle (radians, from +x toward +y down) from the Moon toward the Sun along the sky. */
-private fun brightLimbAngle(sf: SightFrame, sunDir: Enu?, toSensor: Double, moonPx: Offset): Float {
+private fun brightLimbAngle(sight: Astro.Sighting, projector: Projector, sunDir: Enu?, toSensor: Double, moonPx: Offset): Float {
     if (sunDir == null) return 0f
-    val m = sf.sight.dir
+    val m = sight.dir
     val dot = m.e * sunDir.e + m.n * sunDir.n + m.u * sunDir.u
     var pe = sunDir.e - dot * m.e; var pn = sunDir.n - dot * m.n; var pu = sunDir.u - dot * m.u
     val len = sqrt(pe * pe + pn * pn + pu * pu)
@@ -127,7 +187,7 @@ private fun brightLimbAngle(sf: SightFrame, sunDir: Enu?, toSensor: Double, moon
     pe /= len; pn /= len; pu /= len
     val step = 0.01
     val near = Enu(m.e + step * pe, m.n + step * pn, m.u + step * pu).rotatedBearing(toSensor)
-    val sp = sf.projector.project(near)
+    val sp = projector.project(near)
     if (sp.x.isNaN()) return 0f
     return atan2(sp.y - moonPx.y, sp.x - moonPx.x)
 }
@@ -217,7 +277,7 @@ fun SightingPanel(
             session.step == SightingSession.Step.HEADING ->
                 "Aim so the real ${bodyWord(session)} is near the crosshair. Drag the marker onto it, hold the phone still, and press SET."
             session.step == SightingSession.Step.SCALE ->
-                "Now tilt the phone so the ${bodyWord(session)} is near the TOP or BOTTOM edge. Drag the marker onto it again and press SET, or skip."
+                "Now tilt the phone until the real ${bodyWord(session)} sits in one of the dashed circles. Drag the marker onto it again and press SET, or skip."
             else -> "Done. COMPASS ${String.format(java.util.Locale.US, "%+.0f", settings.headingOffsetDeg)}°, " +
                 "SCALE ${String.format(java.util.Locale.US, "%.2f", settings.scale)}×. Saved on this phone."
         }

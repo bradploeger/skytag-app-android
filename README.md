@@ -74,7 +74,10 @@ from the time and your location (`geo/Astro.kt`: Meeus, *Astronomical Algorithms
 the Moon's parallax and refraction; about 0.01° for the Sun and a few hundredths of a degree for the
 Moon), draws it at its true size and phase where the compass says it is, and you drag that marker onto
 the real disc. The first sighting, near the centre, sets the compass correction; an optional second
-one near the top or bottom edge sets the scale (`geo/Calibration.kt`). The preview exposure is turned
+one, with the body in a target circle above or below the centre, sets the scale
+(`geo/Calibration.kt`). Setup → SHOW SUN AND MOON (on by default) marks both in the main view, so a
+compass that has drifted is obvious: if the marker isn't on the real disc, aircraft labels are off by
+the same amount. The preview exposure is turned
 down while sighting so the disc is easier to see. Nothing is fetched for this. The compass and scale
 sliders remain in Setup for manual adjustment.
 

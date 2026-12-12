@@ -120,7 +120,10 @@ fun SkyOverlay(
         out.viewWidthPx = size.width
 
         drawHorizon(projector, toSensor, colors)
-        if (sighting == null) out.sight = null
+        if (sighting == null) {
+            out.sight = null
+            if (s.showSunMoon) drawSkyBodies(System.currentTimeMillis(), u.lat, u.lon, u.heightM, projector, toSensor, out.pxPerDeg, colors, measurer)
+        }
         when (skin) {
             Skin.PFD -> drawBoresight(colors)
             Skin.SCOPE -> Unit  // no centre reticle on the scope skin
