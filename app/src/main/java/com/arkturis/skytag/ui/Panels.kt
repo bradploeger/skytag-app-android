@@ -36,7 +36,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import android.hardware.SensorManager
 import com.arkturis.skytag.Settings
+import com.arkturis.skytag.sensors.OrientationTracker
 import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.geo.Enu
@@ -171,7 +173,13 @@ fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: () -> Unit) {
+fun SettingsSheet(
+    settings: Settings,
+    onChange: (Settings) -> Unit,
+    onDismiss: () -> Unit,
+    onReset: () -> Unit = {},
+    onCompassHelp: () -> Unit = {},
+) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
@@ -181,7 +189,7 @@ fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: (
         ) {
             Text("SETUP", style = pfdText(18, c.target))
             Text(
-                "SETTINGS RESET WHEN THE APP CLOSES: NOTHING IS SAVED ON THIS PHONE.",
+                "SETTINGS ARE SAVED ON THIS PHONE ONLY AND NEVER SENT ANYWHERE.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
 
@@ -227,6 +235,7 @@ fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: (
                 onValueChange = { onChange(settings.copy(scale = (it * 100).roundToInt() / 100f)) },
                 valueRange = 0.75f..1.35f, colors = sliderColors,
             )
+            Softkey("HOW TO CALIBRATE THE COMPASS", Modifier.fillMaxWidth(), onClick = onCompassHelp)
             Softkey("RESET CALIBRATION", Modifier.fillMaxWidth()) { onChange(settings.copy(headingOffsetDeg = 0f, scale = 1f)) }
 
             Section("PRIVACY")
@@ -245,8 +254,9 @@ fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: (
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
-                "The app has no accounts, analytics, ads or crash reporting, saves nothing, and records nothing " +
-                    "from the camera.",
+                "The app has no accounts, analytics, ads or crash reporting, and records nothing from the camera. " +
+                    "The only thing it saves is these settings and your compass calibration, on this phone; they " +
+                    "aren't sent anywhere or included in phone backups, and uninstalling the app deletes them.",
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
@@ -255,6 +265,8 @@ fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: (
                     "shown where they were last reported. Not for navigation.",
                 style = pfdText(12, c.advisory, bold = false),
             )
+            Spacer(Modifier.height(10.dp))
+            Softkey("RESET ALL SETTINGS", Modifier.fillMaxWidth(), onClick = onReset)
         }
     }
 }
@@ -308,5 +320,75 @@ private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Text(p.name.uppercase(), Modifier.weight(1f), style = pfdText(14, p.target))
         Text(if (selected) "ACTIVE" else "", style = pfdText(11, c.selected), textAlign = TextAlign.End)
+    }
+}
+
+/**
+ * How to calibrate the compass, with the phone's own compass status shown live so you can see when
+ * it has worked.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: () -> Unit) {
+    val c = LocalPfd.current
+    @Suppress("UNUSED_VARIABLE") val tick = nowMs   // recompose once a second for the live status
+    val acc = orientation.magAccuracy
+    val heading = orientation.headingAccuracyDeg
+    val poor = orientation.compassPoor()
+    val statusColor = when {
+        acc == SensorManager.SENSOR_STATUS_ACCURACY_HIGH && !poor -> c.value
+        poor -> c.warning
+        else -> c.advisory
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("CALIBRATING THE COMPASS", style = pfdText(18, c.target))
+            Column(Modifier.fillMaxWidth().pfdPanel(c, highlight = statusColor).padding(10.dp)) {
+                Text("LIVE STATUS", style = pfdText(10, c.text, bold = false))
+                Text("COMPASS  ${OrientationTracker.accuracyLabel(acc)}", style = pfdText(16, statusColor))
+                Text(
+                    "HEADING ACCURACY  " + (heading?.let { "\u00B1${it.roundToInt()}\u00B0" } ?: "NOT REPORTED"),
+                    style = pfdText(13, if (heading != null && heading > OrientationTracker.HEADING_POOR_DEG) c.warning else c.value),
+                )
+                Text(
+                    if (poor) "Still reading poorly. Keep going, or move somewhere else." else "Good. The advisory clears by itself.",
+                    style = pfdText(12, c.text, bold = false),
+                )
+            }
+            HelpStep("1  GET AWAY FROM MAGNETS AND METAL",
+                "Take the phone out of any magnetic case, wallet or ring mount, and keep it away from car " +
+                    "dashboards, laptops, speakers, steel tables and railings. Indoors, steel framing and wiring " +
+                    "throw compasses off, so go outside if you can.")
+            HelpStep("2  TRACE A FIGURE 8",
+                "Hold the phone and slowly draw a large figure 8 in the air, three or four times, rolling your " +
+                    "wrist so the phone turns face-up, sideways and on end along the way. Take 10 to 15 seconds. " +
+                    "Watch the live status above: you want MEDIUM or HIGH.")
+            HelpStep("3  IF IT WON'T CLEAR",
+                "Repeat the figure 8 somewhere else outside; a nearby car or buried pipe can be enough to " +
+                    "spoil it. Some phones also offer compass calibration in Google Maps (tap the blue dot) or in " +
+                    "their own settings.")
+            HelpStep("4  FINE-TUNE IN SETUP",
+                "Once the compass reads well, point at an aircraft you can see. If its marker sits to one side, " +
+                    "adjust COMPASS in Setup until it lines up. If markers are right in the middle but drift apart " +
+                    "toward the edges, adjust SCALE. Both are saved on this phone.")
+            Text(
+                "The advisory comes from the phone's own report of how well its compass is calibrated. It appears " +
+                    "after 3 seconds of poor readings and clears after 1 second of good ones.",
+                style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
+            )
+            Softkey("CLOSE", Modifier.fillMaxWidth(), onClick = onDismiss)
+        }
+    }
+}
+
+@Composable
+private fun HelpStep(title: String, body: String) {
+    val c = LocalPfd.current
+    Column {
+        Text(title, style = pfdText(13, c.value))
+        Text(body, style = pfdText(12, c.text, bold = false))
     }
 }

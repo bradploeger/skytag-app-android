@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
 import android.view.Surface
 import kotlin.math.sqrt
 
@@ -29,12 +30,57 @@ class OrientationTracker(context: Context) : SensorEventListener {
     @Volatile var headingAccuracyDeg: Float? = null
         private set
 
+    // The magnetometer's own calibration status is what decides the "calibrate the compass" advisory.
+    // (The fused rotation sensor's status isn't used: many phones never report it as high, however
+    // well the compass is calibrated, which left the advisory stuck on.)
+    private val mag: Sensor? = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+
+    /** Magnetometer accuracy (SensorManager.SENSOR_STATUS_*), or [ACCURACY_UNKNOWN] before it reports. */
+    @Volatile var magAccuracy: Int = ACCURACY_UNKNOWN
+        private set
+
+    private val magListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) { magAccuracy = event.accuracy }
+        override fun onAccuracyChanged(s: Sensor, acc: Int) { magAccuracy = acc }
+    }
+
+    private var poorSinceMs = 0L
+    private var goodSinceMs = 0L
+    private var calibrationFlag = false
+
+    /** True when the compass is reading poorly right now (no time filtering). */
+    fun compassPoor(): Boolean {
+        val m = magAccuracy
+        val magPoor = m == SensorManager.SENSOR_STATUS_UNRELIABLE || m == SensorManager.SENSOR_STATUS_ACCURACY_LOW
+        val h = headingAccuracyDeg
+        return magPoor || (h != null && h > HEADING_POOR_DEG)
+    }
+
+    /**
+     * Whether to show the calibration advisory: turns on after the compass has read poorly for 3 s and
+     * off after 1 s of good readings, so it doesn't flicker.
+     */
+    fun needsCalibration(nowMs: Long = SystemClock.elapsedRealtime()): Boolean {
+        if (compassPoor()) {
+            goodSinceMs = 0L
+            if (poorSinceMs == 0L) poorSinceMs = nowMs
+            if (nowMs - poorSinceMs >= FLAG_ON_MS) calibrationFlag = true
+        } else {
+            poorSinceMs = 0L
+            if (goodSinceMs == 0L) goodSinceMs = nowMs
+            if (nowMs - goodSinceMs >= FLAG_OFF_MS) calibrationFlag = false
+        }
+        return calibrationFlag
+    }
+
     fun start() {
         sensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        mag?.let { sm.registerListener(magListener, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
     fun stop() {
         sm.unregisterListener(this)
+        sm.unregisterListener(magListener)
         q = null
     }
 
@@ -80,7 +126,21 @@ class OrientationTracker(context: Context) : SensorEventListener {
         return out
     }
 
-    private companion object {
-        const val SMOOTHING = 0.25f
+    companion object {
+        private const val SMOOTHING = 0.25f
+        const val ACCURACY_UNKNOWN = -100
+        /** Heading accuracy worse than this (when the phone reports one) counts as a poor compass. */
+        const val HEADING_POOR_DEG = 30f
+        private const val FLAG_ON_MS = 3_000L
+        private const val FLAG_OFF_MS = 1_000L
+
+        fun accuracyLabel(acc: Int): String = when (acc) {
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "HIGH"
+            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "MEDIUM"
+            SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "LOW"
+            SensorManager.SENSOR_STATUS_UNRELIABLE -> "UNRELIABLE"
+            SensorManager.SENSOR_STATUS_NO_CONTACT -> "NO CONTACT"
+            else -> "WAITING"
+        }
     }
 }

@@ -86,8 +86,11 @@ anywhere in the system.
 - Android's default User-Agent includes the phone model and build; the app replaces it with
   `SkyTag/1`. No cookies, IDs or API keys. The only query parameter is `path=1`, the same for
   everyone, which returns forecast paths for all aircraft in the area (never just the one tapped).
-- Writes nothing to storage: no preferences, files or databases (settings reset on close). Backup and
-  device transfer are disabled.
+- Saves only display settings and compass calibration (range, scale, compass correction, ground
+  traffic, colour scheme, skin), in app-private Jetpack DataStore (`SettingsStore.kt`). Nothing about the
+  user, their location or the device's identity. Backup and device transfer are disabled
+  (`allowBackup="false"`, `data_extraction_rules.xml` excludes everything), so settings never reach a
+  Google Drive backup; uninstalling deletes them; Setup → RESET ALL SETTINGS clears them.
 - No analytics, crash reporting, ads, Firebase or Google Play services. Location uses the platform
   `LocationManager`.
 - Release builds strip all `android.util.Log` calls (R8 rule in `proguard-rules.pro`).

@@ -44,7 +44,8 @@ fun IntroScreen(askedBefore: Boolean, onContinue: () -> Unit, onOpenSettings: ()
                     "• To fetch nearby traffic, the app sends only a rough area, rounded to 0.1° (about 11 km).\n" +
                     "• Each request carries a time-based code (TOTP) that proves it comes from SkyTag. It's the " +
                     "same for every copy of the app, so it can't identify you.\n" +
-                    "• Nothing is saved: no account, no history, no analytics, no ads, no tracking.\n" +
+                    "• No account, no history, no analytics, no ads, no tracking. Only your display settings and " +
+                    "compass calibration are saved, on this phone.\n" +
                     "• The camera is only shown on screen. Nothing is recorded.",
                 style = MaterialTheme.typography.bodyMedium,
             )

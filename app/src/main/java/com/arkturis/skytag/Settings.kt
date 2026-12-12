@@ -1,0 +1,57 @@
+package com.arkturis.skytag
+
+/**
+ * User settings: display choices and compass calibration. Saved on the phone only (see SettingsStore),
+ * never sent anywhere, and excluded from Android backup and device transfer.
+ */
+data class Settings(
+    val rangeNm: Float = 30f,
+    /** Multiplies the camera focal length, to fine-tune how far labels sit from the centre. */
+    val scale: Float = 1f,
+    /** Added to the compass heading, degrees, to correct a compass that reads off. */
+    val headingOffsetDeg: Float = 0f,
+    val showGround: Boolean = false,
+    /** Display colour scheme id, see ui.PfdPalettes. */
+    val paletteId: String = "g1000",
+    /** Display layout ("skin") id, see ui.Skin. */
+    val skinId: String = "pfd",
+) {
+    /** The same settings with every value forced into its allowed range (unknown ids are kept; the UI falls back). */
+    fun sanitized(): Settings = copy(
+        rangeNm = rangeNm.finiteOr(30f).coerceIn(5f, 55f),
+        scale = scale.finiteOr(1f).coerceIn(0.75f, 1.35f),
+        headingOffsetDeg = headingOffsetDeg.finiteOr(0f).coerceIn(-30f, 30f),
+        paletteId = paletteId.take(32),
+        skinId = skinId.take(32),
+    )
+
+    /** Key-value form, as stored. */
+    fun toMap(): Map<String, Any> = mapOf(
+        K_RANGE to rangeNm, K_SCALE to scale, K_OFFSET to headingOffsetDeg,
+        K_GROUND to showGround, K_PALETTE to paletteId, K_SKIN to skinId,
+    )
+
+    companion object {
+        const val K_RANGE = "range_nm"
+        const val K_SCALE = "scale"
+        const val K_OFFSET = "heading_offset_deg"
+        const val K_GROUND = "show_ground"
+        const val K_PALETTE = "palette"
+        const val K_SKIN = "skin"
+
+        /** Rebuilds settings from stored values; anything missing or of the wrong type gets its default. */
+        fun fromMap(m: Map<String, Any?>): Settings {
+            val d = Settings()
+            return Settings(
+                rangeNm = (m[K_RANGE] as? Float) ?: d.rangeNm,
+                scale = (m[K_SCALE] as? Float) ?: d.scale,
+                headingOffsetDeg = (m[K_OFFSET] as? Float) ?: d.headingOffsetDeg,
+                showGround = (m[K_GROUND] as? Boolean) ?: d.showGround,
+                paletteId = (m[K_PALETTE] as? String) ?: d.paletteId,
+                skinId = (m[K_SKIN] as? String) ?: d.skinId,
+            ).sanitized()
+        }
+    }
+}
+
+private fun Float.finiteOr(d: Float) = if (isFinite()) this else d

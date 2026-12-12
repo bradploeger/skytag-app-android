@@ -32,8 +32,12 @@ These readings stay on your phone and are not saved.
 ## What we don't collect
 
 No account, name, email, contacts, photos, advertising ID, device identifiers or usage history. The app
-contains no analytics, advertising, crash-reporting or tracking software. It saves no data on your
-phone, and your settings reset when you close it.
+contains no analytics, advertising, crash-reporting or tracking software.
+
+**Settings.** The only thing the app saves is your display settings (range, colours, display skin,
+ground traffic) and compass calibration, in the app's private storage on your phone. They are never
+sent anywhere, are left out of phone backups and device transfers, and are deleted when you uninstall
+the app. "Reset all settings" in Setup clears them.
 
 ## Who handles the request
 
