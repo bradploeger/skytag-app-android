@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -77,13 +78,14 @@ fun SpotterScreen(
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
 
     val tapRadiusPx = with(LocalDensity.current) { 44.dp.toPx() }
+    val skin = Skin.byId(vm.settings.skinId)
 
     Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF040A12))) {
         if (cameraGranted) CameraPreview(Modifier.fillMaxSize()) { lens = it }
 
         SkyOverlay(
             vm = vm, orientation = orientation, lens = lens, cameraOn = cameraGranted, out = frame,
-            frameTick = frameTick, colors = c,
+            frameTick = frameTick, colors = c, skin = skin,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -100,18 +102,39 @@ fun SpotterScreen(
 
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val tapeHeight = (maxHeight * 0.46f).coerceIn(180.dp, 420.dp)
-            ElevationTape(
-                frame, frameTick, vm.selectedHex, c,
-                Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(width = 62.dp, height = tapeHeight),
-            )
+            if (skin == Skin.PFD) {
+                ElevationTape(
+                    frame, frameTick, vm.selectedHex, c,
+                    Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(width = 62.dp, height = tapeHeight),
+                )
+            }
+            // Room kept clear on the right for the elevation tape (PFD skin only).
+            val rightGutter = if (skin == Skin.PFD) 70.dp else 6.dp
 
             Column(Modifier.fillMaxSize()) {
                 DataBar(vm, frame, nowMs)
-                AzimuthTape(
-                    frame, frameTick, vm.selectedHex, c,
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(54.dp),
-                )
-                Advisories(vm, orientation, preciseLocation, cameraGranted)
+                when (skin) {
+                    Skin.PFD -> AzimuthTape(
+                        frame, frameTick, vm.selectedHex, c,
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(54.dp),
+                    )
+                    Skin.SCOPE -> ScopeReadout(
+                        frame, frameTick, vm.selectedHex, c,
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(28.dp),
+                    )
+                    Skin.MINIMAL -> Unit
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(1f)) {
+                        Advisories(vm, orientation, preciseLocation, cameraGranted, endPad = if (skin == Skin.SCOPE) 6.dp else rightGutter)
+                    }
+                    if (skin == Skin.SCOPE) {
+                        RadarScope(
+                            frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c,
+                            Modifier.padding(end = 6.dp, top = 2.dp).size(150.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
 
                 val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
@@ -119,7 +142,7 @@ fun SpotterScreen(
                 if (selected != null) {
                     DetailsWindow(
                         selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
-                        modifier = Modifier.padding(horizontal = 6.dp).padding(end = 70.dp).widthIn(max = 460.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp).padding(end = rightGutter).widthIn(max = 460.dp),
                     )
                 } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
                     // Aircraft left the feed (landed, out of range or out of coverage).
@@ -180,7 +203,10 @@ private fun Field(label: String, value: String) {
 
 /** Advisory messages: yellow caps text in black boxes, like the G1000 alerts window. */
 @Composable
-private fun Advisories(vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean) {
+private fun Advisories(
+    vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean,
+    endPad: Dp = 70.dp,
+) {
     val c = LocalPfd.current
     val u = vm.user
     val msgs = buildList {
@@ -195,7 +221,7 @@ private fun Advisories(vm: SpotterViewModel, orientation: OrientationTracker, pr
         if (!cameraGranted) add("CAMERA OFF – PRESS CAM TO ENABLE" to c.text)
     }
     if (msgs.isEmpty()) return
-    Column(Modifier.padding(horizontal = 6.dp).padding(end = 70.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.padding(horizontal = 6.dp).padding(end = endPad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         msgs.forEach { (text, color) ->
             Text(text, style = pfdText(12, color), modifier = Modifier.pfdPanel(c).padding(horizontal = 8.dp, vertical = 4.dp))
         }

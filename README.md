@@ -3,8 +3,11 @@
 A "star finder" for aircraft: hold up your phone and live aircraft are labelled in the camera view.
 Tap a label for the flight's details. Android first (Kotlin + Jetpack Compose); iOS later.
 
-Traffic comes from the Arkturis ADS-B relay (`https://ads-b.arkturis.com`), the same Cloudflare
-Worker that feeds Airspace 3D on Brad's Toolbox.
+Traffic comes from the Arkturis aircraft position forecaster (`https://ads-b.arkturis.com`,
+[aircraft-position-forecaster](https://github.com/bradploeger/aircraft-position-forecaster)), which
+gathers positions and flight plans from several public sources, including adsb.lol, and also feeds
+Airspace 3D on Brad's Projects. Forecast paths come only from flight-plan data; other aircraft are
+shown where they were last reported.
 
 ## Build and run
 
@@ -35,19 +38,26 @@ apps since 31 Aug 2026).
 | Azimuth and elevation tapes | `ui/Tapes.kt` |
 | Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
 
-Every 5 seconds while the app is on screen, it asks the relay for aircraft within 60 nm of your
-0.1° grid cell, then works out on the phone where each one is relative to your exact position,
-moves it forward along its track between updates, and projects it onto the screen using the
-camera's real focal length. Off-screen aircraft get arrows at the screen edge; pick one from
+Every 10 seconds while the app is on screen, it asks the forecaster for aircraft within 60 nm of
+your 0.1° grid cell, then works out on the phone where each one is relative to your exact position,
+moves aircraft with a forecast along their path between updates (others stay where they were last
+reported), and projects them onto the screen using the camera's real focal length. Off-screen aircraft get arrows at the screen edge; pick one from
 **Nearby** and an arrow guides you to it.
 
-**Display.** The interface is modelled on a Garmin G1000 primary flight display: a data bar across the
-top, an azimuth tape (like the heading tape) and an elevation tape (like the altitude tape) that move
-with the phone at the same scale as the view, a fixed boresight symbol, corner brackets around each
-aircraft and data tags that grow as traffic gets closer, a selected target in magenta with bugs on both
-tapes, yellow advisories and softkeys along the bottom (NRST, RNG−/RNG+, GND, SETUP). Setup offers five
-colour schemes: G1000, Night (red), Green phosphor, Amber and High contrast. Colours are defined in
-`ui/Pfd.kt`.
+**Display skins** (SETUP → DISPLAY SKIN), all in any of the five colour schemes (`ui/Pfd.kt`):
+- **G1000 PFD** (default): modelled on a Garmin G1000 primary flight display. A data bar across the top,
+  an azimuth tape (like the heading tape) and an elevation tape (like the altitude tape) at the view's own
+  scale, a fixed boresight, corner brackets and data tags that grow as traffic gets closer, a magenta
+  selected target with bugs on both tapes, yellow advisories and softkeys (NRST, RNG−/RNG+, GND, SETUP).
+- **Vector Scope**: an original retro space-sim cockpit look (`ui/Scope.kt`). A round proximity scope seen
+  from above with the view direction up, rings at thirds of the range, the camera's field of view as a
+  wedge, and a blip per aircraft (filled above the horizon, hollow below); a gunsight reticle; four-arrow
+  lock markers; and a one-line terminal readout of view direction, elevation and the locked target.
+- **Minimal**: brackets, labels and the data bar, with no tapes.
+
+<img src="docs/scope-skin-preview.png" width="300" alt="Design preview of the Vector Scope skin">
+
+*Vector Scope design preview (drawn from the same sizes as the code; not a device screenshot).*
 
 <img src="docs/ui-preview.png" width="300" alt="Design preview of the SkyTag display">
 
@@ -68,7 +78,11 @@ anywhere in the system.
   type the network code accepts, and it can only format one decimal place (tested against 200,000
   random positions).
 - The radius is fixed (60 nm = largest range 55 nm + worst-case 4.3 nm cell offset), so it reveals
-  nothing and nearby users share the relay's cache.
+  nothing and nearby users share the server's cache.
+- `X-SkyTag-Auth: v1.<8-digit TOTP>` (RFC 6238, 30 s) proves a request comes from SkyTag, so only the app
+  steers where the forecaster spends its adsb.lol queries. Every copy shares the secret, so the code is
+  the same for all users at any moment and identifies no one. The secret is supplied at build time
+  (`skytag.authSecret` in `local.properties`) and is not in the repo.
 - Android's default User-Agent includes the phone model and build; the app replaces it with
   `SkyTag/1`. No cookies, IDs or API keys. The only query parameter is `path=1`, the same for
   everyone, which returns forecast paths for all aircraft in the area (never just the one tapped).
@@ -80,22 +94,17 @@ anywhere in the system.
 - HTTPS only; user-installed certificate authorities are not trusted.
 - Camera: preview only. No capture or analysis use case is bound.
 
-**On the relay** (`relay/`)
-- The updated `worker.js` rounds every location to 0.1° before using it for the cache key or the
-  upstream request (it used to keep 0.01°), and widens the radius for off-grid requests from the web
-  viewer so Airspace 3D still gets full coverage.
-- It never logs requests. **You need to check three Cloudflare settings** (Workers Logs/Traces off,
-  no Logpush, no tail). They're listed in `relay/README.md`.
-- Upstream feeds (adsb.lol, airplanes.live) see only Cloudflare's address and the 0.1° cell.
+**On the server** ([aircraft-position-forecaster](https://github.com/bradploeger/aircraft-position-forecaster))
+- Rounds every location to 0.1° again on arrival, writes no access log, and checks the TOTP without
+  storing it. nginx logging is off for the site.
+- Records demand only as which of its 21 query regions was requested, and when.
+- Queries adsb.lol itself for whole 250 NM regions; no user request, location or IP address is passed on.
 
-**What can't be promised.** Cloudflare has to see each user's IP address to answer the request, and
-handles it under its own policy. The worker doesn't store it. Google Play and Android themselves
-collect data under Google's terms, outside the app's control.
+**What can't be promised.** The server has to see each user's IP address to answer the request; it
+doesn't store or log it. Google Play and Android themselves collect data under Google's terms,
+outside the app's control.
 
-The relay's source lives in `bradploeger.github.io` (`tools/airspace/proxy/`); `relay/` here is a
-copy for reference. The privacy change is
-[PR #7](https://github.com/bradploeger/bradploeger.github.io/pull/7) there. After merging it, paste
-`worker.js` into the Cloudflare worker and deploy.
+`relay/` holds the older Cloudflare relay, kept for reference only.
 
 ## Before publishing on Google Play
 
@@ -111,8 +120,8 @@ copy for reference. The privacy change is
   apply at `targetSdk 36`. Approximate-only works, with a warning that labels may be off.
 - **Signing.** Create an upload key in Android Studio (Build → Generate Signed App Bundle) and keep the
   keystore out of git (`.gitignore` already excludes `*.jks`).
-- **Feed terms.** adsb.lol data is ODbL-licensed and airplanes.live has its own terms; check both allow
-  use in a paid app, and add attribution in the app's about text.
+- **Feed terms.** adsb.lol data is ODbL-licensed; check that its terms, and those of any other source the
+  forecaster uses, allow use in a paid app, and add attribution in the app's about text.
 
 ## Toward iOS
 

@@ -13,9 +13,15 @@ designed to work without collecting, storing or tracking information about you.
 Your exact location stays on your phone, is held only in memory while the app is open, and is never
 saved or sent anywhere.
 
-To fetch nearby aircraft, the app sends a rough area to our traffic service: your location rounded to
-0.1 degree (an area about 11 km across). This rough area is used only to answer that request. It's
-not stored except for a few seconds in a shared cache, and not logged.
+To fetch nearby aircraft, the app sends a rough area to our traffic service, the Arkturis aircraft
+position forecaster: your location rounded to 0.1 degree (an area about 11 km across). This rough area
+is used only to answer that request and is not stored or logged. To decide where to fetch fresh data,
+the service counts which of 21 broad regions (each about 500 nautical miles across) SkyTag users have
+viewed in the last 15 minutes. That count records only the region and the time.
+
+**App code.** Each request carries a time-based code (TOTP) that proves it comes from SkyTag. The code
+changes every 30 seconds and is the same for every copy of the app at that moment, so it can't
+identify you or your phone. The service only checks it and never stores or logs it.
 
 **Camera.** The camera image is shown on your screen behind the aircraft labels. It is never recorded,
 saved, analysed or sent anywhere.
@@ -31,10 +37,12 @@ phone, and your settings reset when you close it.
 
 ## Who handles the request
 
-Traffic requests go over an encrypted connection to our service, hosted on Cloudflare. Like any
-internet service, Cloudflare receives your IP address to deliver the response; we don't store it or
-log it. Our service forwards the rough area (not your IP address) to the public ADS-B data providers
-adsb.lol and airplanes.live.
+Traffic requests go over an encrypted connection to our service, which runs on our own server. Like
+any internet service, it receives your IP address to deliver the response; it doesn't store or log it.
+
+The service builds its picture of air traffic from several public sources, including the ADS-B network
+adsb.lol, and answers your request from that. Your request, your rough area and your IP address are not
+passed on to any of those sources.
 
 If you tap "Track on globe.adsb.lol", that website opens in your browser under its own privacy policy.
 The link contains only the aircraft's identifier, not your location.

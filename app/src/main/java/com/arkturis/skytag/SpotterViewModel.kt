@@ -33,6 +33,8 @@ data class Settings(
     val showGround: Boolean = false,
     /** Display colour scheme id, see ui.PfdPalettes. */
     val paletteId: String = "g1000",
+    /** Display layout ("skin") id, see ui.Skins. */
+    val skinId: String = "pfd",
 )
 
 class SpotterViewModel : ViewModel() {
@@ -82,7 +84,7 @@ class SpotterViewModel : ViewModel() {
                     throw e
                 } catch (e: RetryLaterException) {
                     // Respect the service's Retry-After (checking again at least every 5 minutes, so a
-                    // long pause ends promptly if the relay recovers sooner).
+                    // long pause ends promptly if the server recovers sooner).
                     wait = (e.seconds * 1000).coerceIn(ERROR_RETRY_MS, MAX_PAUSE_MS)
                     pausedUntilMs = System.currentTimeMillis() + wait
                     status = TrafficStatus.Paused
@@ -106,7 +108,7 @@ class SpotterViewModel : ViewModel() {
     }
 
     private companion object {
-        /** 10 s: the relay caches each area for 10 s, and dead reckoning keeps markers moving in between. */
+        /** 10 s: the server caches each area briefly, and forecast paths keep markers moving in between. */
         const val POLL_MS = 10_000L
         const val ERROR_RETRY_MS = 15_000L
         const val MAX_PAUSE_MS = 300_000L

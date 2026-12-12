@@ -93,6 +93,22 @@ object PfdPalettes {
 
 val LocalPfd = staticCompositionLocalOf { PfdPalettes.G1000 }
 
+/** Display layouts. The colour scheme (PfdPalettes) applies to all of them. */
+enum class Skin(val id: String, val title: String, val blurb: String) {
+    PFD("pfd", "G1000 PFD", "Azimuth and elevation tapes, corner brackets, softkeys"),
+    SCOPE("scope", "Vector Scope", "Retro space-sim cockpit: radar scope, lock markers, terminal text"),
+    MINIMAL("minimal", "Minimal", "Brackets and labels only, no tapes"),
+    ;
+
+    companion object {
+        fun byId(id: String) = entries.firstOrNull { it.id == id } ?: PFD
+    }
+}
+
+/** Fixed-width lettering for the Vector Scope skin. */
+fun monoText(size: Int, color: Color, bold: Boolean = true) =
+    TextStyle(fontFamily = FontFamily.Monospace, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, color = color)
+
 /** Avionics-style lettering: bold, condensed-looking sans with tabular feel. */
 val PfdFont = FontFamily.SansSerif
 fun pfdText(size: Int, color: Color, bold: Boolean = true) =

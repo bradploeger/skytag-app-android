@@ -185,6 +185,11 @@ fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: (
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
 
+            Section("DISPLAY SKIN")
+            Skin.entries.forEach { sk ->
+                SkinRow(sk, selected = sk.id == settings.skinId) { onChange(settings.copy(skinId = sk.id)) }
+            }
+
             Section("DISPLAY COLORS")
             PfdPalettes.all.forEach { p ->
                 PaletteRow(p, selected = p.id == settings.paletteId) { onChange(settings.copy(paletteId = p.id)) }
@@ -226,14 +231,28 @@ fun SettingsSheet(settings: Settings, onChange: (Settings) -> Unit, onDismiss: (
 
             Section("PRIVACY")
             Text(
-                "Your exact location stays on this phone. To fetch traffic, the app sends only your area rounded " +
-                    "to 0.1° (about 11 km) to the Arkturis ADS-B relay, which passes it to the public feeds " +
-                    "adsb.lol and airplanes.live. The app has no accounts, analytics, ads or crash reporting, " +
-                    "saves nothing, and records nothing from the camera.",
+                "Your exact location stays on this phone. To fetch traffic, the app sends only your area, rounded " +
+                    "to 0.1° (about 11 km), to the Arkturis aircraft position forecaster. The forecaster gathers " +
+                    "aircraft positions and flight plans from several public sources, including adsb.lol, and " +
+                    "answers from its own data, so your request isn't passed on to them.",
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
-                "Flight data comes from volunteer ADS-B receivers and can be missing, delayed or wrong. Not for navigation.",
+                "Each request also carries a code that proves it comes from SkyTag. It's a time-based code (TOTP) " +
+                    "that changes every 30 seconds and is the same for every copy of the app at that moment, so it " +
+                    "can't identify you or your phone. It only lets the forecaster spend its limited data budget on " +
+                    "areas SkyTag users are looking at.",
+                style = pfdText(12, c.text, bold = false),
+            )
+            Text(
+                "The app has no accounts, analytics, ads or crash reporting, saves nothing, and records nothing " +
+                    "from the camera.",
+                style = pfdText(12, c.text, bold = false),
+            )
+            Text(
+                "Positions come from volunteer ADS-B receivers and other public data and can be missing, delayed " +
+                    "or wrong. Forecast paths are shown only for aircraft with flight-plan data; other aircraft are " +
+                    "shown where they were last reported. Not for navigation.",
                 style = pfdText(12, c.advisory, bold = false),
             )
         }
@@ -247,6 +266,27 @@ private fun Section(title: String) {
         title, style = pfdText(13, c.target),
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp).background(c.border.copy(alpha = 0.25f)).padding(horizontal = 6.dp, vertical = 3.dp),
     )
+}
+
+/** One display skin option. */
+@Composable
+private fun SkinRow(sk: Skin, selected: Boolean, onClick: () -> Unit) {
+    val c = LocalPfd.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, if (selected) c.selected else c.border.copy(alpha = 0.5f))
+            .background(Color.Black)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(sk.title.uppercase(), style = if (sk == Skin.SCOPE) monoText(14, c.target) else pfdText(14, c.target))
+            Text(sk.blurb, style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false))
+        }
+        Text(if (selected) "ACTIVE" else "", style = pfdText(11, c.selected), textAlign = TextAlign.End)
+    }
 }
 
 /** One colour scheme option: a miniature bracket in its colours plus swatches. */

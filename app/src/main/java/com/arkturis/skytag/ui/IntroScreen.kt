@@ -33,14 +33,17 @@ fun IntroScreen(askedBefore: Boolean, onContinue: () -> Unit, onOpenSettings: ()
             Spacer(Modifier.height(24.dp))
             Text("Point your phone at a plane", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Text(
-                "SkyTag labels aircraft in the camera view using live ADS-B data. Tap any label for " +
-                    "the flight, aircraft type, altitude and speed.",
+                "SkyTag labels aircraft in the camera view using data from the Arkturis aircraft position " +
+                    "forecaster, which gathers positions and flight plans from several public sources, including " +
+                    "adsb.lol. Tap any label for the flight, aircraft type, altitude and speed.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text("Your privacy", style = MaterialTheme.typography.titleMedium, color = LocalPfd.current.target)
             Text(
                 "• Your exact location never leaves this phone. It's used here to aim the labels.\n" +
                     "• To fetch nearby traffic, the app sends only a rough area, rounded to 0.1° (about 11 km).\n" +
+                    "• Each request carries a time-based code (TOTP) that proves it comes from SkyTag. It's the " +
+                    "same for every copy of the app, so it can't identify you.\n" +
                     "• Nothing is saved: no account, no history, no analytics, no ads, no tracking.\n" +
                     "• The camera is only shown on screen. Nothing is recorded.",
                 style = MaterialTheme.typography.bodyMedium,

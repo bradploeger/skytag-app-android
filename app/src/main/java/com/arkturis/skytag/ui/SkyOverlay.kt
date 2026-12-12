@@ -47,6 +47,8 @@ class OverlayFrame {
     @Volatile var aimElDeg: Double? = null
     /** Screen pixels per degree near the centre, so the tapes line up with the world. */
     @Volatile var pxPerDeg: Float = 0f
+    /** Width of the view in pixels (for the scope's field-of-view wedge). */
+    @Volatile var viewWidthPx: Float = 0f
 }
 
 private const val MAX_LABELS = 25
@@ -81,6 +83,7 @@ fun SkyOverlay(
     out: OverlayFrame,
     frameTick: State<Long>,
     colors: PfdColors,
+    skin: Skin,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -110,9 +113,14 @@ fun SkyOverlay(
         out.aimAzDeg = ((aim.first + toSensor) % 360 + 360) % 360
         out.aimElDeg = aim.second
         out.pxPerDeg = (focal * Math.PI / 180).toFloat()
+        out.viewWidthPx = size.width
 
         drawHorizon(projector, toSensor, colors)
-        drawBoresight(colors)
+        when (skin) {
+            Skin.PFD -> drawBoresight(colors)
+            Skin.SCOPE -> drawScopeReticle(colors)
+            Skin.MINIMAL -> drawMinimalCross(colors)
+        }
 
         val frame = EnuFrame(GeoPoint(u.lat, u.lon, u.heightM))
         val now = System.currentTimeMillis()
@@ -138,10 +146,10 @@ fun SkyOverlay(
         val labelled = onScreen.sortedBy { it.enu.rangeM }.take(MAX_LABELS).map { it.ac.hex }.toHashSet()
         for (p in onScreen) {
             val isSel = p.ac.hex == selected
-            if (!isSel) drawTarget(p, false, p.ac.hex in labelled, rangeM, colors, measurer)
+            if (!isSel) drawSkinTarget(skin, p, false, p.ac.hex in labelled, rangeM, colors, measurer)
         }
         // Selected target last, on top of everything.
-        onScreen.firstOrNull { it.ac.hex == selected }?.let { drawTarget(it, true, true, rangeM, colors, measurer) }
+        onScreen.firstOrNull { it.ac.hex == selected }?.let { drawSkinTarget(skin, it, true, true, rangeM, colors, measurer) }
 
         val offScreen = items.filter { !it.sp.onScreen }
         val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
@@ -186,6 +194,24 @@ private fun DrawScope.drawForecast(pts: List<ScreenPoint>, color: Color, c: PfdC
 }
 
 /** Corner brackets around the target, sized by distance, with a three-line data tag beside them. */
+private fun DrawScope.drawSkinTarget(
+    skin: Skin, p: Projected, selected: Boolean, withLabel: Boolean, rangeM: Double, c: PfdColors, tm: TextMeasurer,
+) {
+    if (skin == Skin.SCOPE) drawScopeTarget(p, selected, withLabel, nearness(p.enu.groundDistM, rangeM), c, tm)
+    else drawTarget(p, selected, withLabel, rangeM, c, tm)
+}
+
+/** Minimal skin's centre mark: a small open cross. */
+private fun DrawScope.drawMinimalCross(c: PfdColors) {
+    val cx = size.width / 2; val cy = size.height / 2
+    for ((col, w) in listOf(Color.Black.copy(alpha = 0.45f) to 4f, c.boresight to 2f)) {
+        drawLine(col, Offset(cx - 14 * density, cy), Offset(cx - 5 * density, cy), strokeWidth = w * density)
+        drawLine(col, Offset(cx + 5 * density, cy), Offset(cx + 14 * density, cy), strokeWidth = w * density)
+        drawLine(col, Offset(cx, cy - 14 * density), Offset(cx, cy - 5 * density), strokeWidth = w * density)
+        drawLine(col, Offset(cx, cy + 5 * density), Offset(cx, cy + 14 * density), strokeWidth = w * density)
+    }
+}
+
 private fun DrawScope.drawTarget(
     p: Projected, selected: Boolean, withLabel: Boolean, rangeM: Double, c: PfdColors, tm: TextMeasurer,
 ) {
