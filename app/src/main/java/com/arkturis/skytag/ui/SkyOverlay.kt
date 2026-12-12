@@ -118,7 +118,7 @@ fun SkyOverlay(
         drawHorizon(projector, toSensor, colors)
         when (skin) {
             Skin.PFD -> drawBoresight(colors)
-            Skin.SCOPE -> drawScopeReticle(colors)
+            Skin.SCOPE -> Unit  // no centre reticle on the scope skin
             Skin.MINIMAL -> drawMinimalCross(colors)
         }
 
