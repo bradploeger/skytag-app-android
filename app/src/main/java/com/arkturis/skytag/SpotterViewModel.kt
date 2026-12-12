@@ -36,7 +36,7 @@ data class Settings(
 )
 
 class SpotterViewModel : ViewModel() {
-    private val client = AdsbClient()
+    private val client = AdsbClient(authSecretHex = BuildConfig.SKYTAG_AUTH_SECRET)
 
     var user by mutableStateOf<UserPosition?>(null)
         private set

@@ -1,9 +1,23 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Shared TOTP secret for the X-SkyTag-Auth header (hex). Never committed: put it in local.properties
+// (skytag.authSecret=...), in ~/.gradle/gradle.properties (SKYTAG_AUTH_SECRET=...), or in the
+// SKYTAG_AUTH_SECRET environment variable. Debug builds work without it; release builds require it.
+val skytagAuthSecret: String = run {
+    val local = Properties().apply {
+        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    (local.getProperty("skytag.authSecret")
+        ?: findProperty("SKYTAG_AUTH_SECRET") as String?
+        ?: System.getenv("SKYTAG_AUTH_SECRET")
+        ?: "").trim()
 }
 
 android {
@@ -16,6 +30,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "SKYTAG_AUTH_SECRET", "\"$skytagAuthSecret\"")
     }
 
     buildTypes {
@@ -34,6 +49,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Don't embed the dependency-metadata block Google Play reads; the app ships nothing it doesn't need.
@@ -72,4 +88,14 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM unit tests (android.jar only has stubs).
     testImplementation("org.json:json:20240303")
+}
+
+// A release build without the secret would send no X-SkyTag-Auth code, so its users would never
+// steer the server's queries. Fail early instead.
+tasks.matching { it.name.matches(Regex("(assemble|bundle|package)Release")) }.configureEach {
+    doFirst {
+        require(skytagAuthSecret.matches(Regex("[0-9a-fA-F]{32,}"))) {
+            "SKYTAG_AUTH_SECRET is missing: add skytag.authSecret=<hex> to local.properties (see app/build.gradle.kts)"
+        }
+    }
 }
