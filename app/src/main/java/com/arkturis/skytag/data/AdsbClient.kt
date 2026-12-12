@@ -11,11 +11,11 @@ import java.net.URI
 import kotlin.math.ceil
 
 /**
- * The app's only network call: "aircraft within R nm of this grid cell" from the Arkturis ADS-B relay.
+ * The app's only network call: "aircraft within R nm of this grid cell" from the Arkturis aircraft position forecaster.
  *
  * What the request carries, and nothing else:
  *  - the cell centre, at 0.1-degree precision (it only accepts a [CoarseCell]);
- *  - a fixed radius, identical for every user, so nearby users share the relay's cache;
+ *  - a fixed radius, identical for every user, so nearby users share the server's cache;
  *  - a generic User-Agent naming the app, replacing Android's default, which includes the phone
  *    model, Android version and build number;
  *  - `path=1`, the same for every user, which asks for forecast paths. Paths come for all aircraft at
@@ -48,13 +48,13 @@ class AdsbClient(
             RequestAuth.header(authSecretHex, System.currentTimeMillis())?.let { conn.setRequestProperty(RequestAuth.HEADER, it) }
             val code = conn.responseCode
             if (code == 429 || code == 503) {
-                // The relay (or the feed behind it) is out of quota and says when to come back.
+                // The server (or the feed behind it) is out of quota and says when to come back.
                 val wait = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
                 throw RetryLaterException(wait ?: 60L)
             }
             if (code != 200) throw IOException("Traffic service answered HTTP $code")
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            // When the feeds are down the relay may answer with a recent cached copy; its Age header says
+            // When the feeds are down the server may answer with a recent cached copy; its Age header says
             // how old, so positions are dated correctly and dead reckoning moves them on from there.
             val ageMs = (conn.getHeaderField("Age")?.trim()?.toLongOrNull() ?: 0L).coerceIn(0L, 60L) * 1000
             parse(body, System.currentTimeMillis() - ageMs)
