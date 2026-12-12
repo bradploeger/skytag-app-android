@@ -47,6 +47,19 @@ class Projector(
         return ScreenPoint(px, py, inside, angle)
     }
 
+    /** The world direction (sensor frame: x east, y magnetic north, z up) seen at screen pixel ([px], [py]). */
+    fun unproject(px: Float, py: Float): Enu {
+        val r = rotation
+        val sx = ((px - width / 2) / focalPx).toDouble()
+        val sy = (-(py - height / 2) / focalPx).toDouble()
+        val sz = -1.0
+        return Enu(
+            r[0] * sx + r[1] * sy + r[2] * sz,
+            r[3] * sx + r[4] * sy + r[5] * sz,
+            r[6] * sx + r[7] * sy + r[8] * sz,
+        )
+    }
+
     /** Where the screen centre is pointing: compass bearing (magnetic) and elevation, degrees. */
     fun aim(): Pair<Double, Double> {
         val r = rotation

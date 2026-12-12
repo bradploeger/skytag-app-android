@@ -1,0 +1,288 @@
+package com.arkturis.skytag.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.dp
+import com.arkturis.skytag.Settings
+import com.arkturis.skytag.geo.Astro
+import com.arkturis.skytag.geo.Calibration
+import com.arkturis.skytag.geo.Enu
+import com.arkturis.skytag.geo.Projector
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Compass calibration by sighting the Sun or Moon. The app draws the body where the compass says it
+ * should be, at its true size and (for the Moon) phase; you drag that marker onto the real one in the
+ * camera view and press SET. A second sighting with the body near the top or bottom edge sets the scale.
+ */
+class SightingSession(start: Astro.Body, val before: Settings) {
+    enum class Step { HEADING, SCALE, DONE }
+
+    var body by mutableStateOf(start)
+    var step by mutableStateOf(Step.HEADING)
+    /** How far the user has dragged the marker from its predicted spot, in pixels. */
+    var drag by mutableStateOf(Offset.Zero)
+    var message by mutableStateOf<String?>(null)
+}
+
+/** What the overlay last drew for a sighting, so a SET press can be turned into corrections. */
+class SightFrame(
+    val sight: Astro.Sighting,
+    /** Screen point where the body is drawn before dragging (null when it's behind the camera). */
+    val predicted: Offset?,
+    val projector: Projector,
+    val declinationDeg: Double,
+    val width: Float,
+    val height: Float,
+)
+
+/** Draws the sighting marker: true-size disc with phase, a ring to find it by, and a centre crosshair. */
+fun DrawScope.drawSighting(
+    session: SightingSession, sf: SightFrame, sunDir: Enu?, toSensor: Double, pxPerDeg: Float,
+    c: PfdColors, tm: TextMeasurer,
+) {
+    // Crosshair at the centre while sighting, on every skin.
+    val cx = size.width / 2; val cy = size.height / 2; val arm = 14 * density
+    for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
+        drawLine(c.boresight, Offset(cx + dx * 5 * density, cy + dy * 5 * density), Offset(cx + dx * arm, cy + dy * arm), strokeWidth = 1.5f * density)
+    }
+    val p0 = sf.predicted
+    val col = c.selected
+    val name = if (sf.sight.body == Astro.Body.SUN) "SUN" else "MOON"
+    if (p0 == null || p0.x.isNaN()) {
+        val t = tm.measure("$name IS BEHIND YOU", monoText(13, c.advisory))
+        drawText(t, topLeft = Offset(cx - t.size.width / 2, cy + 30 * density))
+        return
+    }
+    val p = p0 + session.drag
+    val onScreen = p.x in 0f..size.width && p.y in 0f..size.height
+    if (!onScreen) {
+        // Arrow at the edge pointing toward the body.
+        val ang = atan2((p.y - cy).toDouble(), (p.x - cx).toDouble())
+        val ex = (cx + cos(ang) * (size.width / 2 - 40 * density)).toFloat()
+        val ey = (cy + sin(ang) * (size.height / 2 - 60 * density)).toFloat()
+        rotate(Math.toDegrees(ang).toFloat(), Offset(ex, ey)) {
+            val path = Path().apply {
+                moveTo(ex + 16 * density, ey); lineTo(ex - 8 * density, ey - 11 * density); lineTo(ex - 8 * density, ey + 11 * density); close()
+            }
+            drawPath(path, col)
+        }
+        val t = tm.measure(name, monoText(12, col))
+        drawText(t, topLeft = Offset(ex - t.size.width / 2, ey + 14 * density))
+        return
+    }
+    val r = max((sf.sight.diameterDeg / 2 * pxPerDeg).toFloat(), 1.5f * density)
+    if (sf.sight.body == Astro.Body.MOON) {
+        val limb = brightLimbAngle(sf, sunDir, toSensor, p0)
+        drawPhase(p, r, sf.sight.illuminated, limb, col)
+    } else {
+        drawCircle(col, r, p)
+    }
+    val ring = 22 * density
+    drawCircle(Color.Black.copy(alpha = 0.45f), ring, p, style = Stroke(3.5f * density))
+    drawCircle(col, ring, p, style = Stroke(1.5f * density))
+    for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
+        drawLine(col, Offset(p.x + dx * (ring + 3 * density), p.y + dy * (ring + 3 * density)), Offset(p.x + dx * (ring + 10 * density), p.y + dy * (ring + 10 * density)), strokeWidth = 1.5f * density)
+    }
+    val t = tm.measure(name, monoText(11, col))
+    drawText(t, topLeft = Offset(p.x + ring + 6 * density, p.y - ring - t.size.height / 2))
+}
+
+/** Screen angle (radians, from +x toward +y down) from the Moon toward the Sun along the sky. */
+private fun brightLimbAngle(sf: SightFrame, sunDir: Enu?, toSensor: Double, moonPx: Offset): Float {
+    if (sunDir == null) return 0f
+    val m = sf.sight.dir
+    val dot = m.e * sunDir.e + m.n * sunDir.n + m.u * sunDir.u
+    var pe = sunDir.e - dot * m.e; var pn = sunDir.n - dot * m.n; var pu = sunDir.u - dot * m.u
+    val len = sqrt(pe * pe + pn * pn + pu * pu)
+    if (len < 1e-9) return 0f
+    pe /= len; pn /= len; pu /= len
+    val step = 0.01
+    val near = Enu(m.e + step * pe, m.n + step * pn, m.u + step * pu).rotatedBearing(toSensor)
+    val sp = sf.projector.project(near)
+    if (sp.x.isNaN()) return 0f
+    return atan2(sp.y - moonPx.y, sp.x - moonPx.x)
+}
+
+/** Moon disc: dim full disc, lit part toward [limbAngle] (screen radians), terminator as a half-ellipse. */
+fun DrawScope.drawPhase(center: Offset, r: Float, illuminated: Double, limbAngle: Float, lit: Color) {
+    drawCircle(lit.copy(alpha = 0.25f), r, center)
+    // In local coordinates the bright limb faces +x. Terminator half-width: + for a crescent, − for gibbous.
+    val w = (r * (1 - 2 * illuminated)).toFloat()
+    val n = 24
+    val pts = ArrayList<Offset>(2 * n + 2)
+    for (i in 0..n) {   // bright limb: half circle through +x, top to bottom
+        val t = -Math.PI / 2 + Math.PI * i / n
+        pts += Offset((r * cos(t)).toFloat(), (r * sin(t)).toFloat())
+    }
+    for (i in 0..n) {   // terminator, bottom back to top
+        val t = Math.PI / 2 - Math.PI * i / n
+        pts += Offset((w * cos(t)).toFloat(), (r * sin(t)).toFloat())
+    }
+    val cosA = cos(limbAngle); val sinA = sin(limbAngle)
+    val path = Path()
+    pts.forEachIndexed { i, q ->
+        val x = center.x + q.x * cosA - q.y * sinA
+        val y = center.y + q.x * sinA + q.y * cosA
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path, lit)
+}
+
+/** Large phase picture for the panel, so you can check you're looking at the right thing. */
+@Composable
+private fun BodyIcon(s: Astro.Sighting?, c: PfdColors, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val r = size.minDimension / 2 - 2 * density
+        val ctr = Offset(size.width / 2, size.height / 2)
+        if (s == null) return@Canvas
+        if (s.body == Astro.Body.SUN) {
+            drawCircle(c.selected, r * 0.6f, ctr)
+            for (k in 0 until 8) {
+                val a = k * Math.PI / 4
+                drawLine(c.selected, Offset(ctr.x + (r * 0.75f * cos(a)).toFloat(), ctr.y + (r * 0.75f * sin(a)).toFloat()),
+                    Offset(ctr.x + (r * cos(a)).toFloat(), ctr.y + (r * sin(a)).toFloat()), strokeWidth = 2f * density)
+            }
+        } else {
+            // In the northern hemisphere a waxing Moon is lit on the right; the sky marker shows the true tilt.
+            drawPhase(ctr, r, s.illuminated, if (s.waxing) 0f else Math.PI.toFloat(), c.selected)
+        }
+    }
+}
+
+/** Bottom panel shown instead of the softkeys while sighting. */
+@Composable
+fun SightingPanel(
+    session: SightingSession,
+    current: Astro.Sighting?,
+    settings: Settings,
+    onSet: () -> Unit,
+    onSkip: () -> Unit,
+    onCancel: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalPfd.current
+    Column(
+        modifier.fillMaxWidth().padding(6.dp).pfdPanel(c).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BodyIcon(current, c, Modifier.size(40.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                val name = if (session.body == Astro.Body.SUN) "SUN" else "MOON"
+                Text("SIGHT THE $name", style = pfdText(15, c.target))
+                if (current != null) {
+                    val az = ((current.azimuthDeg.roundToInt() % 360) + 360) % 360
+                    val extra = if (current.body == Astro.Body.MOON) {
+                        "  ${(current.illuminated * 100).roundToInt()}% ${if (current.waxing) "WAXING" else "WANING"}"
+                    } else ""
+                    Text("AZ $az°  EL ${Fmt.elLabel(current.elevationDeg.roundToInt())}$extra", style = pfdText(12, c.value))
+                }
+            }
+        }
+        val below = current != null && current.elevationDeg < 1.0
+        val text = when {
+            below -> "The ${if (session.body == Astro.Body.SUN) "sun" else "moon"} is below the horizon here. Try the other one."
+            session.step == SightingSession.Step.HEADING ->
+                "Aim so the real ${bodyWord(session)} is near the crosshair. Drag the marker onto it, hold the phone still, and press SET."
+            session.step == SightingSession.Step.SCALE ->
+                "Now tilt the phone so the ${bodyWord(session)} is near the TOP or BOTTOM edge. Drag the marker onto it again and press SET, or skip."
+            else -> "Done. COMPASS ${String.format(java.util.Locale.US, "%+.0f", settings.headingOffsetDeg)}°, " +
+                "SCALE ${String.format(java.util.Locale.US, "%.2f", settings.scale)}×. Saved on this phone."
+        }
+        Text(text, style = pfdText(12, c.text, bold = false))
+        session.message?.let { Text(it, style = pfdText(12, c.advisory)) }
+        if (session.body == Astro.Body.SUN && session.step != SightingSession.Step.DONE) {
+            Text("Never look at the sun directly. Aim using the screen only.", style = pfdText(11, c.warning, bold = false))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val k = Modifier.weight(1f)
+            if (session.step != SightingSession.Step.DONE) {
+                Softkey("SUN", k, active = session.body == Astro.Body.SUN) { session.body = Astro.Body.SUN; session.drag = Offset.Zero; session.message = null }
+                Softkey("MOON", k, active = session.body == Astro.Body.MOON) { session.body = Astro.Body.MOON; session.drag = Offset.Zero; session.message = null }
+                Softkey("SET", k, enabled = !below, onClick = onSet)
+                if (session.step == SightingSession.Step.SCALE) Softkey("SKIP", k, onClick = onSkip)
+                Softkey("CANCEL", k, onClick = onCancel)
+            } else {
+                Softkey("DONE", k, onClick = onDone)
+            }
+        }
+    }
+}
+
+private fun bodyWord(s: SightingSession) = if (s.body == Astro.Body.SUN) "sun" else "moon"
+
+/**
+ * Applies a SET press. Returns the new settings, or null with [SightingSession.message] explaining
+ * why nothing changed.
+ */
+fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings): Settings? {
+    session.message = null
+    val pred = sf?.predicted
+    if (sf == null || pred == null || pred.x.isNaN()) {
+        session.message = "Point the phone toward the ${bodyWord(session)} first."
+        return null
+    }
+    val placed = pred + session.drag
+    return when (session.step) {
+        SightingSession.Step.HEADING -> {
+            val measured = sf.projector.unproject(placed.x, placed.y).bearingDeg
+            val off = Calibration.headingOffset(sf.sight.azimuthDeg, measured, sf.declinationDeg)
+            if (abs(off) > Calibration.MAX_OFFSET_DEG) {
+                session.message = "The compass is more than 30° off. Do the figure 8 (see HELP) and try again."
+                return null
+            }
+            session.drag = Offset.Zero
+            session.step = SightingSession.Step.SCALE
+            settings.copy(headingOffsetDeg = off.roundToInt().toFloat())
+        }
+        SightingSession.Step.SCALE -> {
+            val cy = sf.height / 2
+            val s = Calibration.scale(settings.scale, pred.y - cy, placed.y - cy, minPx = 0.3f * sf.height / 2)
+            when {
+                s == null -> { session.message = "Move the ${bodyWord(session)} closer to the top or bottom edge."; null }
+                s !in Calibration.MIN_SCALE..Calibration.MAX_SCALE -> {
+                    session.message = "That scale (${String.format(java.util.Locale.US, "%.2f", s)}) is out of range. Check the marker is on the ${bodyWord(session)}."
+                    null
+                }
+                else -> {
+                    session.drag = Offset.Zero
+                    session.step = SightingSession.Step.DONE
+                    settings.copy(scale = (s * 100).roundToInt() / 100f)
+                }
+            }
+        }
+        SightingSession.Step.DONE -> null
+    }
+}

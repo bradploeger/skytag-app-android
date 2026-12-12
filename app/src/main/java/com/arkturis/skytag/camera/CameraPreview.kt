@@ -4,6 +4,7 @@ import android.hardware.camera2.CameraCharacteristics
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -12,6 +13,10 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -28,7 +33,7 @@ data class LensInfo(val focalMm: Float, val sensorLongMm: Float, val streamAspec
  */
 @OptIn(ExperimentalCamera2Interop::class)
 @Composable
-fun CameraPreview(modifier: Modifier = Modifier, onLens: (LensInfo?) -> Unit) {
+fun CameraPreview(modifier: Modifier = Modifier, lowExposure: Boolean = false, onLens: (LensInfo?) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val previewView = remember {
@@ -36,6 +41,14 @@ fun CameraPreview(modifier: Modifier = Modifier, onLens: (LensInfo?) -> Unit) {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
+    }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    // Darker preview while sighting the sun or moon, so the disc isn't a washed-out blob.
+    LaunchedEffect(camera, lowExposure) {
+        val cam = camera ?: return@LaunchedEffect
+        val state = cam.cameraInfo.exposureState
+        if (!state.isExposureCompensationSupported) return@LaunchedEffect
+        runCatching { cam.cameraControl.setExposureCompensationIndex(if (lowExposure) state.exposureCompensationRange.lower else 0) }
     }
     DisposableEffect(owner) {
         val future = ProcessCameraProvider.getInstance(context)
@@ -53,8 +66,9 @@ fun CameraPreview(modifier: Modifier = Modifier, onLens: (LensInfo?) -> Unit) {
             preview.setSurfaceProvider(previewView.surfaceProvider)
             runCatching {
                 p.unbindAll()
-                val camera = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
-                val info = Camera2CameraInfo.from(camera.cameraInfo)
+                val bound = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                camera = bound
+                val info = Camera2CameraInfo.from(bound.cameraInfo)
                 val focal = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
                 val size = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
                 val res = preview.resolutionInfo?.resolution
@@ -66,7 +80,7 @@ fun CameraPreview(modifier: Modifier = Modifier, onLens: (LensInfo?) -> Unit) {
                 )
             }.onFailure { onLens(null) }
         }, ContextCompat.getMainExecutor(context))
-        onDispose { provider?.unbindAll() }
+        onDispose { provider?.unbindAll(); camera = null }
     }
     AndroidView(factory = { previewView }, modifier = modifier)
 }
