@@ -1,6 +1,15 @@
 package com.arkturis.skytag.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
@@ -87,38 +96,26 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
     }
 }
 
-/** One line of terminal-style text across the top: view direction, elevation and the selected target. */
+/** A label over a value, terminal style, for the panels either side of the scope. */
 @Composable
-fun ScopeReadout(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?, colors: PfdColors, modifier: Modifier = Modifier) {
-    val tm = rememberTextMeasurer(cacheSize = 8)
-    Canvas(modifier) {
-        if (frameTick.value < 0L) return@Canvas
-        val c = colors
-        drawRect(Color.Black.copy(alpha = 0.55f))
-        drawLine(c.target, Offset(0f, size.height - 1), Offset(size.width, size.height - 1), strokeWidth = 1f * density)
-        val az = frame.aimAzDeg; val el = frame.aimElDeg
-        val view = if (az == null || el == null) "VIEW ---  EL ---"
-        else "VIEW ${((az.roundToInt() % 360) + 360) % 360}".padEnd(8) + " EL ${Fmt.elLabel(el.roundToInt())}"
-        val sel = frame.items.firstOrNull { it.ac.hex == selectedHex }
-        val tgt = if (sel == null) "NO LOCK" else "LOCK ${sel.ac.label} ${Fmt.distShort(sel.enu.groundDistM)}"
-        val a = tm.measure("> $view", monoText(13, c.value))
-        val b = tm.measure(tgt, monoText(13, if (sel == null) c.text.copy(alpha = 0.6f) else c.selected))
-        val y = (size.height - a.size.height) / 2
-        drawText(a, topLeft = Offset(8 * density, y))
-        drawText(b, topLeft = Offset(size.width - b.size.width - 8 * density, y))
+fun ScopeStat(label: String, value: String, valueColor: Color, colors: PfdColors, alignEnd: Boolean) {
+    Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
+        Text(label, style = monoText(10, colors.text.copy(alpha = 0.7f), bold = false), maxLines = 1)
+        Text(value, style = monoText(13, valueColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Gunsight-style centre reticle: a ring with four ticks and a dot. */
-fun DrawScope.drawScopeReticle(c: PfdColors) {
-    val cx = size.width / 2; val cy = size.height / 2; val r = 18 * density
-    val col = c.boresight
-    drawCircle(Color.Black.copy(alpha = 0.4f), r, Offset(cx, cy), style = Stroke(4f * density))
-    drawCircle(col, r, Offset(cx, cy), style = Stroke(1.5f * density))
-    for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
-        drawLine(col, Offset(cx + dx * (r + 3 * density), cy + dy * (r + 3 * density)), Offset(cx + dx * (r + 12 * density), cy + dy * (r + 12 * density)), strokeWidth = 2f * density)
-    }
-    drawCircle(col, 1.8f * density, Offset(cx, cy))
+/** Column of stats beside the scope, on a translucent black panel with a scope-coloured edge. */
+@Composable
+fun ScopeSidePanel(colors: PfdColors, alignEnd: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier
+            .background(Color.Black.copy(alpha = 0.55f))
+            .border(1.dp, colors.target.copy(alpha = 0.6f))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) { content() }
 }
 
 /** Lock marker: four small inward-pointing triangles around the target, sized by distance. */
