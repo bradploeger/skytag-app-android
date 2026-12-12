@@ -2,6 +2,7 @@ package com.arkturis.skytag.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.TrafficStatus
 import com.arkturis.skytag.camera.CameraPreview
 import com.arkturis.skytag.camera.LensInfo
+import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.sensors.LocationTracker
 import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
@@ -64,6 +66,7 @@ fun SpotterScreen(
     var showList by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showCompassHelp by remember { mutableStateOf(false) }
+    var sighting by remember { mutableStateOf<SightingSession?>(null) }
 
     LifecycleResumeEffect(Unit) {
         orientation.start(); location.start(); vm.start()
@@ -83,15 +86,18 @@ fun SpotterScreen(
     val skin = Skin.byId(vm.settings.skinId)
 
     Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF040A12))) {
-        if (cameraGranted) CameraPreview(Modifier.fillMaxSize()) { lens = it }
+        if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null) { lens = it }
 
         SkyOverlay(
             vm = vm, orientation = orientation, lens = lens, cameraOn = cameraGranted, out = frame,
-            frameTick = frameTick, colors = c, skin = skin,
+            frameTick = frameTick, colors = c, skin = skin, sighting = sighting,
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures { tap ->
+                .pointerInput(sighting) {
+                    val s = sighting
+                    // While sighting, dragging anywhere moves the sun/moon marker.
+                    if (s != null) detectDragGestures { change, delta -> change.consume(); s.drag += delta }
+                    else detectTapGestures { tap ->
                         val hit = frame.items
                             .filter { it.sp.onScreen }
                             .map { it to (Offset(it.sp.x, it.sp.y) - tap).getDistance() }
@@ -130,24 +136,38 @@ fun SpotterScreen(
                 )
                 Spacer(Modifier.weight(1f))
 
-                val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
-                val sel = selected?.let { s -> frame.items.firstOrNull { it.ac.hex == s.hex } }
-                if (selected != null) {
-                    DetailsWindow(
-                        selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
-                        modifier = Modifier.padding(horizontal = 6.dp).padding(end = rightGutter).widthIn(max = 460.dp),
+                val session = sighting
+                if (session != null) {
+                    SightingPanel(
+                        session, frame.sight?.sight, vm.settings,
+                        onSet = { applySighting(session, frame.sight, vm.settings)?.let { vm.settings = it } },
+                        onSkip = { session.step = SightingSession.Step.DONE; session.message = null },
+                        onCancel = {
+                            vm.settings = vm.settings.copy(headingOffsetDeg = session.before.headingOffsetDeg, scale = session.before.scale)
+                            sighting = null
+                        },
+                        onDone = { sighting = null },
                     )
-                } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
-                    // Aircraft left the feed (landed, out of range or out of coverage).
-                    LaunchedEffect(vm.selectedHex) { vm.selectedHex = null }
+                } else {
+                    val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
+                    val sel = selected?.let { s -> frame.items.firstOrNull { it.ac.hex == s.hex } }
+                    if (selected != null) {
+                        DetailsWindow(
+                            selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
+                            modifier = Modifier.padding(horizontal = 6.dp).padding(end = rightGutter).widthIn(max = 460.dp),
+                        )
+                    } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
+                        // Aircraft left the feed (landed, out of range or out of coverage).
+                        LaunchedEffect(vm.selectedHex) { vm.selectedHex = null }
+                    }
+                    if (skin == Skin.SCOPE) ScopeBottom(vm, frame, frameTick, nowMs)
+                    SoftkeyBar(
+                        cameraGranted = cameraGranted,
+                        onNearby = { showList = true },
+                        onSetup = { showSettings = true },
+                        onCamera = onRequestCamera,
+                    )
                 }
-                if (skin == Skin.SCOPE) ScopeBottom(vm, frame, frameTick, nowMs)
-                SoftkeyBar(
-                    cameraGranted = cameraGranted,
-                    onNearby = { showList = true },
-                    onSetup = { showSettings = true },
-                    onCamera = onRequestCamera,
-                )
             }
         }
 
@@ -160,10 +180,14 @@ fun SpotterScreen(
                 onReset = { vm.resetSettings() },
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
                 gpsAccuracyM = vm.user?.accuracyM,
+                onSight = { showSettings = false; sighting = startSighting(vm) },
             )
         }
         if (showCompassHelp) {
-            CompassHelpSheet(orientation, nowMs, onDismiss = { showCompassHelp = false })
+            CompassHelpSheet(
+                orientation, nowMs, onDismiss = { showCompassHelp = false },
+                onSight = { showCompassHelp = false; sighting = startSighting(vm) },
+            )
         }
     }
 }
@@ -279,4 +303,11 @@ private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: St
             }
         }
     }
+}
+
+/** Starts a sighting on the sun if it's up, otherwise the moon. */
+private fun startSighting(vm: SpotterViewModel): SightingSession {
+    val u = vm.user
+    val sunUp = u == null || Astro.sight(Astro.Body.SUN, System.currentTimeMillis(), u.lat, u.lon, u.heightM).elevationDeg > 2.0
+    return SightingSession(if (sunUp) Astro.Body.SUN else Astro.Body.MOON, vm.settings)
 }

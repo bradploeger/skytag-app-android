@@ -21,6 +21,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.Enu
 import com.arkturis.skytag.geo.EnuFrame
 import com.arkturis.skytag.geo.GeoPoint
@@ -49,6 +50,8 @@ class OverlayFrame {
     @Volatile var pxPerDeg: Float = 0f
     /** Width of the view in pixels (for the scope's field-of-view wedge). */
     @Volatile var viewWidthPx: Float = 0f
+    /** The sun or moon sighting as last drawn (calibration only). */
+    @Volatile var sight: SightFrame? = null
 }
 
 private const val MAX_LABELS = 25
@@ -85,6 +88,7 @@ fun SkyOverlay(
     colors: PfdColors,
     skin: Skin,
     modifier: Modifier = Modifier,
+    sighting: SightingSession? = null,
 ) {
     val view = LocalView.current
     val measurer = rememberTextMeasurer(cacheSize = 256)
@@ -96,7 +100,7 @@ fun SkyOverlay(
         val displayRotation = view.display?.rotation ?: Surface.ROTATION_0
         val matrix = orientation.screenToWorld(displayRotation, rot)
         if (u == null || matrix == null) {
-            out.items = emptyList(); out.aimAzDeg = null; out.aimElDeg = null
+            out.items = emptyList(); out.aimAzDeg = null; out.aimElDeg = null; out.sight = null
             return@Canvas
         }
         val s = vm.settings
@@ -116,6 +120,7 @@ fun SkyOverlay(
         out.viewWidthPx = size.width
 
         drawHorizon(projector, toSensor, colors)
+        if (sighting == null) out.sight = null
         when (skin) {
             Skin.PFD -> drawBoresight(colors)
             Skin.SCOPE -> Unit  // no centre reticle on the scope skin
@@ -155,6 +160,17 @@ fun SkyOverlay(
         val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
             offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
         for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
+
+        if (sighting != null) {
+            val body = Astro.sight(sighting.body, now, u.lat, u.lon, u.heightM)
+            val sun = if (sighting.body == Astro.Body.MOON) Astro.sight(Astro.Body.SUN, now, u.lat, u.lon, u.heightM).dir else null
+            val sp = projector.project(body.dir.rotatedBearing(toSensor))
+            val sf = SightFrame(
+                body, if (sp.x.isNaN()) null else Offset(sp.x, sp.y), projector, u.declinationDeg, size.width, size.height,
+            )
+            out.sight = sf
+            drawSighting(sighting, sf, sun, toSensor, out.pxPerDeg, colors, measurer)
+        }
     }
 }
 

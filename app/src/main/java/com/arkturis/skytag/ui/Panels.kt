@@ -183,6 +183,7 @@ fun SettingsSheet(
     onReset: () -> Unit = {},
     onCompassHelp: () -> Unit = {},
     gpsAccuracyM: Float? = null,
+    onSight: () -> Unit = {},
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
@@ -235,8 +236,15 @@ fun SettingsSheet(
 
             Section("CALIBRATION")
             Text(
-                "Point at an aircraft you can see. If its brackets sit to one side, adjust the compass. If brackets " +
-                    "are right in the middle but drift apart toward the edges, adjust the scale.",
+                "The most accurate way: sight the sun or moon. The app works out exactly where it is from your " +
+                    "position and the time, and you line its marker up with the real one. This sets the compass " +
+                    "and the scale.",
+                style = pfdText(12, c.text, bold = false),
+            )
+            Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
+            Text(
+                "Or adjust by hand: point at an aircraft you can see. If its marker sits to one side, adjust the " +
+                    "compass. If markers are right in the middle but drift apart toward the edges, adjust the scale.",
                 style = pfdText(12, c.text, bold = false),
             )
             Text("COMPASS  ${String.format(Locale.US, "%+.0f", settings.headingOffsetDeg)}°", style = pfdText(13, c.value))
@@ -345,7 +353,7 @@ private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: () -> Unit) {
+fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: () -> Unit, onSight: () -> Unit = {}) {
     val c = LocalPfd.current
     @Suppress("UNUSED_VARIABLE") val tick = nowMs   // recompose once a second for the live status
     val acc = orientation.magAccuracy
@@ -386,10 +394,11 @@ fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: ()
                 "Repeat the figure 8 somewhere else outside; a nearby car or buried pipe can be enough to " +
                     "spoil it. Some phones also offer compass calibration in Google Maps (tap the blue dot) or in " +
                     "their own settings.")
-            HelpStep("4  FINE-TUNE IN SETUP",
-                "Once the compass reads well, point at an aircraft you can see. If its marker sits to one side, " +
-                    "adjust COMPASS in Setup until it lines up. If markers are right in the middle but drift apart " +
-                    "toward the edges, adjust SCALE. Both are saved on this phone.")
+            HelpStep("4  SIGHT THE SUN OR MOON",
+                "Once the compass reads well, sight the sun or moon to correct what's left. SkyTag works out " +
+                    "exactly where it is, draws a marker there, and you drag the marker onto the real one. A " +
+                    "second sighting near the edge of the screen sets the scale. Both are saved on this phone.")
+            Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
             Text(
                 "The advisory comes from the phone's own report of how well its compass is calibrated. It appears " +
                     "after 3 seconds of poor readings and clears after 1 second of good ones.",
