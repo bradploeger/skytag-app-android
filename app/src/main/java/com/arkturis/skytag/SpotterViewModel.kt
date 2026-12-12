@@ -4,7 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arkturis.skytag.data.AdsbClient
 import com.arkturis.skytag.data.Aircraft
@@ -23,21 +24,7 @@ enum class TrafficStatus { WaitingForLocation, Loading, Live, Error,
     /** The feed's daily quota is used up; polling is paused until [SpotterViewModel.pausedUntilMs]. */
     Paused }
 
-/** User settings. Held in memory only and reset when the app closes: the app writes nothing to storage. */
-data class Settings(
-    val rangeNm: Float = 30f,
-    /** Multiplies the camera focal length, to fine-tune how far labels sit from the centre. */
-    val scale: Float = 1f,
-    /** Added to the compass heading, degrees, to correct a compass that reads off. */
-    val headingOffsetDeg: Float = 0f,
-    val showGround: Boolean = false,
-    /** Display colour scheme id, see ui.PfdPalettes. */
-    val paletteId: String = "g1000",
-    /** Display layout ("skin") id, see ui.Skins. */
-    val skinId: String = "pfd",
-)
-
-class SpotterViewModel : ViewModel() {
+class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     private val client = AdsbClient(authSecretHex = BuildConfig.SKYTAG_AUTH_SECRET)
 
     var user by mutableStateOf<UserPosition?>(null)
@@ -50,13 +37,40 @@ class SpotterViewModel : ViewModel() {
         private set
     var pausedUntilMs by mutableLongStateOf(0L)
         private set
-    var settings by mutableStateOf(Settings())
+    private val store = SettingsStore(app)
+    private var current by mutableStateOf(Settings())
+    private var saveJob: Job? = null
+
+    /** Display settings and calibration. Saved on the phone (a moment after the last change, so a slider
+     *  drag is written once) and loaded again on the next launch. */
+    var settings: Settings
+        get() = current
+        set(value) {
+            current = value.sanitized()
+            saveJob?.cancel()
+            saveJob = viewModelScope.launch {
+                delay(SAVE_DELAY_MS)
+                runCatching { store.save(current) }
+            }
+        }
+
+    /** Back to the defaults, and forget the saved copy. */
+    fun resetSettings() {
+        saveJob?.cancel()
+        current = Settings()
+        viewModelScope.launch { runCatching { store.clear() } }
+    }
     var selectedHex by mutableStateOf<String?>(null)
 
     private var pollJob: Job? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) { Names.preload() }
+        // Saved settings arrive within a few milliseconds of launch; a change made before then wins.
+        viewModelScope.launch {
+            val saved = runCatching { store.load() }.getOrNull()
+            if (saved != null && saveJob == null) current = saved
+        }
     }
 
     fun onLocation(p: UserPosition) {
@@ -109,6 +123,7 @@ class SpotterViewModel : ViewModel() {
 
     private companion object {
         /** 10 s: the server caches each area briefly, and forecast paths keep markers moving in between. */
+        const val SAVE_DELAY_MS = 500L
         const val POLL_MS = 10_000L
         const val ERROR_RETRY_MS = 15_000L
         const val MAX_PAUSE_MS = 300_000L

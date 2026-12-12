@@ -1,7 +1,7 @@
 package com.arkturis.skytag.ui
 
-import android.hardware.SensorManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +46,7 @@ import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
 
 private val RANGES = listOf(5f, 10f, 15f, 20f, 30f, 40f, 55f)
+private const val COMPASS_MSG = "COMPASS CAL – TAP FOR HELP"
 
 @Composable
 fun SpotterScreen(
@@ -62,6 +63,7 @@ fun SpotterScreen(
     val frame = remember { OverlayFrame() }
     var showList by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showCompassHelp by remember { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         orientation.start(); location.start(); vm.start()
@@ -126,7 +128,11 @@ fun SpotterScreen(
                 }
                 Row(Modifier.fillMaxWidth()) {
                     Box(Modifier.weight(1f)) {
-                        Advisories(vm, orientation, preciseLocation, cameraGranted, endPad = if (skin == Skin.SCOPE) 6.dp else rightGutter)
+                        Advisories(
+                            vm, orientation, preciseLocation, cameraGranted,
+                            endPad = if (skin == Skin.SCOPE) 6.dp else rightGutter,
+                            onCompassHelp = { showCompassHelp = true },
+                        )
                     }
                     if (skin == Skin.SCOPE) {
                         RadarScope(
@@ -162,7 +168,14 @@ fun SpotterScreen(
             NearbySheet(frame.items, vm.selectedHex, onPick = { vm.selectedHex = it; showList = false }, onDismiss = { showList = false })
         }
         if (showSettings) {
-            SettingsSheet(vm.settings, onChange = { vm.settings = it }, onDismiss = { showSettings = false })
+            SettingsSheet(
+                vm.settings, onChange = { vm.settings = it }, onDismiss = { showSettings = false },
+                onReset = { vm.resetSettings() },
+                onCompassHelp = { showSettings = false; showCompassHelp = true },
+            )
+        }
+        if (showCompassHelp) {
+            CompassHelpSheet(orientation, nowMs, onDismiss = { showCompassHelp = false })
         }
     }
 }
@@ -206,15 +219,13 @@ private fun Field(label: String, value: String) {
 private fun Advisories(
     vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean,
     endPad: Dp = 70.dp,
+    onCompassHelp: () -> Unit = {},
 ) {
     val c = LocalPfd.current
     val u = vm.user
     val msgs = buildList {
         if (!orientation.available) add("NO ORIENTATION SENSOR – LABELS CAN'T BE AIMED" to c.warning)
-        val acc = orientation.headingAccuracyDeg
-        if (orientation.accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW || (acc != null && acc > 20f)) {
-            add("COMPASS CAL – MOVE PHONE IN A FIGURE 8" to c.advisory)
-        }
+        if (orientation.needsCalibration()) add(COMPASS_MSG to c.advisory)
         if (!precise) add("APPROX LOCATION – LABELS MAY BE OFF" to c.advisory)
         else if (u != null && (u.accuracyM ?: 0f) > 200f) add("GPS ACCURACY LOW" to c.advisory)
         if (u != null && !u.hasAltitude) add("NO GPS ALTITUDE YET" to c.advisory)
@@ -223,7 +234,8 @@ private fun Advisories(
     if (msgs.isEmpty()) return
     Column(Modifier.padding(horizontal = 6.dp).padding(end = endPad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         msgs.forEach { (text, color) ->
-            Text(text, style = pfdText(12, color), modifier = Modifier.pfdPanel(c).padding(horizontal = 8.dp, vertical = 4.dp))
+            val tap = if (text == COMPASS_MSG) Modifier.clickable(onClick = onCompassHelp) else Modifier
+            Text(text, style = pfdText(12, color), modifier = tap.pfdPanel(c).padding(horizontal = 8.dp, vertical = 4.dp))
         }
     }
 }
