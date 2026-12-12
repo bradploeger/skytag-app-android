@@ -256,6 +256,13 @@ fun SettingsSheet(
                     colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
                 )
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ASK TO SIGHT WHEN THE APP OPENS", Modifier.weight(1f), style = pfdText(13, c.text))
+                Switch(
+                    checked = settings.askSightOnLaunch, onCheckedChange = { onChange(settings.copy(askSightOnLaunch = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
+                )
+            }
             Text(
                 "Or adjust by hand: point at an aircraft you can see. If its marker sits to one side, adjust the " +
                     "compass. If markers are right in the middle but drift apart toward the edges, adjust the scale.",

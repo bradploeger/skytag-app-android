@@ -17,6 +17,8 @@ data class Settings(
     val skinId: String = "pfd",
     /** Draw the sun and moon in the main view, so a misaligned compass is easy to spot. */
     val showSunMoon: Boolean = true,
+    /** When the app opens with the sun or moon up, offer to sight it. */
+    val askSightOnLaunch: Boolean = true,
 ) {
     /** The same settings with every value forced into its allowed range (unknown ids are kept; the UI falls back). */
     fun sanitized(): Settings = copy(
@@ -31,6 +33,7 @@ data class Settings(
     fun toMap(): Map<String, Any> = mapOf(
         K_RANGE to rangeNm, K_SCALE to scale, K_OFFSET to headingOffsetDeg,
         K_GROUND to showGround, K_PALETTE to paletteId, K_SKIN to skinId, K_SUN_MOON to showSunMoon,
+        K_ASK_SIGHT to askSightOnLaunch,
     )
 
     companion object {
@@ -41,6 +44,7 @@ data class Settings(
         const val K_PALETTE = "palette"
         const val K_SKIN = "skin"
         const val K_SUN_MOON = "show_sun_moon"
+        const val K_ASK_SIGHT = "ask_sight_on_launch"
 
         /** Rebuilds settings from stored values; anything missing or of the wrong type gets its default. */
         fun fromMap(m: Map<String, Any?>): Settings {
@@ -53,6 +57,7 @@ data class Settings(
                 paletteId = (m[K_PALETTE] as? String) ?: d.paletteId,
                 skinId = (m[K_SKIN] as? String) ?: d.skinId,
                 showSunMoon = (m[K_SUN_MOON] as? Boolean) ?: d.showSunMoon,
+                askSightOnLaunch = (m[K_ASK_SIGHT] as? Boolean) ?: d.askSightOnLaunch,
             ).sanitized()
         }
     }

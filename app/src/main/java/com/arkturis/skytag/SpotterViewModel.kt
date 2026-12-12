@@ -41,6 +41,13 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     private var current by mutableStateOf(Settings())
     private var saveJob: Job? = null
 
+    /** True once saved settings have been read (or found missing), so launch-time prompts see them. */
+    var settingsLoaded by mutableStateOf(false)
+        private set
+
+    /** Whether the "sight the sun or moon?" prompt has already been dealt with this launch. */
+    var launchSightPromptDone by mutableStateOf(false)
+
     /** Display settings and calibration. Saved on the phone (a moment after the last change, so a slider
      *  drag is written once) and loaded again on the next launch. */
     var settings: Settings
@@ -70,6 +77,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val saved = runCatching { store.load() }.getOrNull()
             if (saved != null && saveJob == null) current = saved
+            settingsLoaded = true
         }
     }
 

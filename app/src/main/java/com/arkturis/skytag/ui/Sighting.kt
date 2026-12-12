@@ -1,6 +1,7 @@
 package com.arkturis.skytag.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,15 +10,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -344,5 +351,53 @@ fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings)
             }
         }
         SightingSession.Step.DONE -> null
+    }
+}
+
+/** The body worth sighting right now (sun first), or null when neither is usefully above the horizon. */
+fun bodyToSight(nowMs: Long, lat: Double, lon: Double, heightM: Double): Astro.Body? {
+    val minEl = 2.0
+    if (Astro.sight(Astro.Body.SUN, nowMs, lat, lon, heightM).elevationDeg > minEl) return Astro.Body.SUN
+    if (Astro.sight(Astro.Body.MOON, nowMs, lat, lon, heightM).elevationDeg > minEl) return Astro.Body.MOON
+    return null
+}
+
+/**
+ * Asked when the app opens with the sun or moon up (Setup → ASK TO SIGHT WHEN THE APP OPENS).
+ * Unticking "Ask me each time" turns the prompt off; Setup turns it back on.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LaunchSightSheet(body: Astro.Body, onSight: (askAgain: Boolean) -> Unit, onSkip: (askAgain: Boolean) -> Unit) {
+    val c = LocalPfd.current
+    var askAgain by remember { mutableStateOf(true) }
+    val word = if (body == Astro.Body.SUN) "SUN" else "MOON"
+    ModalBottomSheet(onDismissRequest = { onSkip(askAgain) }, containerColor = Color(0xF2050505), shape = RectangleShape) {
+        Column(
+            Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("LINE UP WITH THE $word?", style = pfdText(18, c.target))
+            Text(
+                "The ${word.lowercase()} is up. Phone compasses drift, and a quick sighting (about 20 seconds) " +
+                    "makes the aircraft labels line up with the real aircraft.",
+                style = pfdText(13, c.text, bold = false),
+            )
+            Row(
+                Modifier.fillMaxWidth().clickable { askAgain = !askAgain },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = askAgain, onCheckedChange = { askAgain = it },
+                    colors = CheckboxDefaults.colors(checkedColor = c.target, checkmarkColor = Color.Black, uncheckedColor = c.text),
+                )
+                Text("ASK ME EACH TIME", style = pfdText(13, c.text))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Softkey("SIGHT NOW", Modifier.weight(1f), active = true) { onSight(askAgain) }
+                Softkey("NOT NOW", Modifier.weight(1f)) { onSkip(askAgain) }
+            }
+            Text("You can change this any time in Setup.", style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false))
+        }
     }
 }

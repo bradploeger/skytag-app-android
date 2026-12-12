@@ -77,7 +77,8 @@ the real disc. The first sighting, near the centre, sets the compass correction;
 one, with the body in a target circle above or below the centre, sets the scale
 (`geo/Calibration.kt`). Setup → SHOW SUN AND MOON (on by default) marks both in the main view, so a
 compass that has drifted is obvious: if the marker isn't on the real disc, aircraft labels are off by
-the same amount. The preview exposure is turned
+the same amount. When the app opens with the sun or moon up, it offers a sighting; untick "Ask me each
+time" to stop that, or switch it in Setup → ASK TO SIGHT WHEN THE APP OPENS. The preview exposure is turned
 down while sighting so the disc is easier to see. Nothing is fetched for this. The compass and scale
 sliders remain in Setup for manual adjustment.
 

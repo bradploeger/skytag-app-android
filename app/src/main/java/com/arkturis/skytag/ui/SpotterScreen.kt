@@ -67,6 +67,17 @@ fun SpotterScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showCompassHelp by remember { mutableStateOf(false) }
     var sighting by remember { mutableStateOf<SightingSession?>(null) }
+    var launchPrompt by remember { mutableStateOf<Astro.Body?>(null) }
+    // Once per launch, after saved settings and a location fix are in: offer a sighting if the sun or moon is up.
+    val hasFix = vm.user != null
+    LaunchedEffect(vm.settingsLoaded, hasFix, cameraGranted) {
+        if (vm.launchSightPromptDone || !vm.settingsLoaded || !hasFix || !cameraGranted) return@LaunchedEffect
+        vm.launchSightPromptDone = true
+        val u = vm.user ?: return@LaunchedEffect
+        if (vm.settings.askSightOnLaunch && sighting == null) {
+            launchPrompt = bodyToSight(System.currentTimeMillis(), u.lat, u.lon, u.heightM)
+        }
+    }
 
     LifecycleResumeEffect(Unit) {
         orientation.start(); location.start(); vm.start()
@@ -181,6 +192,20 @@ fun SpotterScreen(
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
                 gpsAccuracyM = vm.user?.accuracyM,
                 onSight = { showSettings = false; sighting = startSighting(vm) },
+            )
+        }
+        launchPrompt?.let { body ->
+            LaunchSightSheet(
+                body,
+                onSight = { again ->
+                    if (!again) vm.settings = vm.settings.copy(askSightOnLaunch = false)
+                    launchPrompt = null
+                    sighting = SightingSession(body, vm.settings)
+                },
+                onSkip = { again ->
+                    if (!again) vm.settings = vm.settings.copy(askSightOnLaunch = false)
+                    launchPrompt = null
+                },
             )
         }
         if (showCompassHelp) {
