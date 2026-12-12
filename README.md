@@ -51,9 +51,10 @@ reported), and projects them onto the screen using the camera's real focal lengt
   selected target with bugs on both tapes, yellow advisories and softkeys (NRST, SETUP).
 - **Vector Scope**: an original retro space-sim cockpit look (`ui/Scope.kt`). A round proximity scope seen
   from above with the view direction up, rings at thirds of the range, the camera's field of view as a
-  wedge, and a blip per aircraft (filled above the horizon, hollow below), centred at the bottom of the
-  screen; four-arrow lock markers; and terminal-style panels either side of the scope with traffic count,
-  range and GPS quality on the left and the locked target, its distance and the feed status on the right.
+  wedge, a rotating sweep line, and a blip per aircraft (filled above the horizon, hollow below) that
+  brightens as the sweep passes, centred at the bottom of the screen; four-arrow lock markers; feed age
+  and traffic count to the left of the scope, and the locked aircraft to the right only while there is a
+  lock. Range and GPS accuracy are in Setup.
 - **Minimal**: brackets, labels and the data bar, with no tapes.
 
 On every skin the main screen has only NRST and SETUP (plus CAM while the camera is off); range and

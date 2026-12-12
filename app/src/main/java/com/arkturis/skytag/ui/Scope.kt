@@ -15,10 +15,12 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
@@ -30,6 +32,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // Vector Scope skin: an original retro space-sim cockpit look, drawn in the current colour scheme.
+
+/** One full turn of the scope's sweep line. */
+private const val SWEEP_PERIOD_MS = 4_000L
 
 /** Signed a − b in degrees, wrapped to −180..180. */
 private fun wrap180(d: Double) = ((d % 360) + 540) % 360 - 180
@@ -76,13 +81,30 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
                 strokeWidth = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * density, 4 * density)),
             )
         }
+        // Rotating sweep with a fading trail. Blips light up as the sweep passes and dim until the next pass,
+        // like phosphor on an old radar screen (positions themselves stay live).
+        val sweepDeg = ((frameTick.value % SWEEP_PERIOD_MS) * 360.0 / SWEEP_PERIOD_MS).toFloat()
+        rotate(sweepDeg - 90f, Offset(cx, cy)) {
+            // sweepGradient starts at 3 o'clock and runs clockwise; the trail sits behind (anticlockwise of) the line.
+            drawCircle(
+                Brush.sweepGradient(
+                    0f to Color.Transparent, 0.75f to Color.Transparent, 1f to line.copy(alpha = 0.35f),
+                    center = Offset(cx, cy),
+                ),
+                r - 1 * density, Offset(cx, cy),
+            )
+            drawLine(line, Offset(cx, cy), Offset(cx + r, cy), strokeWidth = 2f * density)
+        }
         val rangeM = rangeNm * NM_TO_M
         for (p in frame.items) {
-            val rel = Math.toRadians(wrap180(p.enu.bearingDeg - aim))
+            val relDeg = wrap180(p.enu.bearingDeg - aim)
+            val since = (((sweepDeg - relDeg) % 360) + 360) % 360   // degrees since the sweep last passed it
+            val glow = (1.0 - since / 360.0 * 0.7).toFloat()
+            val rel = Math.toRadians(relDeg)
             val d = (p.enu.groundDistM / rangeM).coerceAtMost(1.0) * (r - 4 * density)
             val pos = Offset(cx + (d * sin(rel)).toFloat(), cy - (d * cos(rel)).toFloat())
             val sel = p.ac.hex == selectedHex
-            val col = trafficColor(p.ac, sel, c)
+            val col = trafficColor(p.ac, sel, c).let { if (sel) it else it.copy(alpha = it.alpha * glow) }
             val s = (if (sel) 4f else 3f) * density
             if (p.enu.elevationDeg >= 0) drawRect(col, Offset(pos.x - s, pos.y - s), Size(2 * s, 2 * s))
             else drawRect(col, Offset(pos.x - s, pos.y - s), Size(2 * s, 2 * s), style = Stroke(1.5f * density))
