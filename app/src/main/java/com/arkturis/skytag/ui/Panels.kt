@@ -171,6 +171,9 @@ fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -
     }
 }
 
+/** Range choices in Setup, in nautical miles. */
+private val RANGE_PRESETS = listOf(5f, 10f, 15f, 20f, 30f, 40f, 55f)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
@@ -193,6 +196,23 @@ fun SettingsSheet(
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
 
+            Section("TRAFFIC")
+            Text("RANGE  ${settings.rangeNm.roundToInt()}NM", style = pfdText(13, c.value))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                RANGE_PRESETS.forEach { r ->
+                    Softkey("${r.roundToInt()}", Modifier.weight(1f), active = settings.rangeNm.roundToInt() == r.roundToInt()) {
+                        onChange(settings.copy(rangeNm = r))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("SHOW TRAFFIC ON THE GROUND", Modifier.weight(1f), style = pfdText(13, c.text))
+                Switch(
+                    checked = settings.showGround, onCheckedChange = { onChange(settings.copy(showGround = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
+                )
+            }
+
             Section("DISPLAY SKIN")
             Skin.entries.forEach { sk ->
                 SkinRow(sk, selected = sk.id == settings.skinId) { onChange(settings.copy(skinId = sk.id)) }
@@ -201,20 +221,6 @@ fun SettingsSheet(
             Section("DISPLAY COLORS")
             PfdPalettes.all.forEach { p ->
                 PaletteRow(p, selected = p.id == settings.paletteId) { onChange(settings.copy(paletteId = p.id)) }
-            }
-
-            Section("RANGE  ${settings.rangeNm.roundToInt()}NM")
-            Slider(
-                value = settings.rangeNm,
-                onValueChange = { onChange(settings.copy(rangeNm = (it / 5f).roundToInt() * 5f)) },
-                valueRange = 5f..55f, steps = 9, colors = sliderColors,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("SHOW TRAFFIC ON THE GROUND", Modifier.weight(1f), style = pfdText(13, c.text))
-                Switch(
-                    checked = settings.showGround, onCheckedChange = { onChange(settings.copy(showGround = it)) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
-                )
             }
 
             Section("CALIBRATION")

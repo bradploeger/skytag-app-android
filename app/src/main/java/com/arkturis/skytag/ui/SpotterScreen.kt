@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +46,6 @@ import com.arkturis.skytag.sensors.LocationTracker
 import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
 
-private val RANGES = listOf(5f, 10f, 15f, 20f, 30f, 40f, 55f)
 private const val COMPASS_MSG = "COMPASS CAL – TAP FOR HELP"
 
 @Composable
@@ -114,33 +114,20 @@ fun SpotterScreen(
             val rightGutter = if (skin == Skin.PFD) 70.dp else 6.dp
 
             Column(Modifier.fillMaxSize()) {
-                DataBar(vm, frame, nowMs)
-                when (skin) {
-                    Skin.PFD -> AzimuthTape(
+                // The scope skin shows its traffic, range, lock and quality data beside the scope at the bottom.
+                if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
+                if (skin == Skin.PFD) {
+                    AzimuthTape(
                         frame, frameTick, vm.selectedHex, c,
                         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(54.dp),
                     )
-                    Skin.SCOPE -> ScopeReadout(
-                        frame, frameTick, vm.selectedHex, c,
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(28.dp),
-                    )
-                    Skin.MINIMAL -> Unit
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    Box(Modifier.weight(1f)) {
-                        Advisories(
-                            vm, orientation, preciseLocation, cameraGranted,
-                            endPad = if (skin == Skin.SCOPE) 6.dp else rightGutter,
-                            onCompassHelp = { showCompassHelp = true },
-                        )
-                    }
-                    if (skin == Skin.SCOPE) {
-                        RadarScope(
-                            frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c,
-                            Modifier.padding(end = 6.dp, top = 2.dp).size(150.dp),
-                        )
-                    }
-                }
+                if (skin == Skin.SCOPE) Spacer(Modifier.height(4.dp))
+                Advisories(
+                    vm, orientation, preciseLocation, cameraGranted,
+                    endPad = rightGutter,
+                    onCompassHelp = { showCompassHelp = true },
+                )
                 Spacer(Modifier.weight(1f))
 
                 val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
@@ -154,8 +141,8 @@ fun SpotterScreen(
                     // Aircraft left the feed (landed, out of range or out of coverage).
                     LaunchedEffect(vm.selectedHex) { vm.selectedHex = null }
                 }
+                if (skin == Skin.SCOPE) ScopeBottom(vm, frame, frameTick, nowMs)
                 SoftkeyBar(
-                    vm = vm,
                     cameraGranted = cameraGranted,
                     onNearby = { showList = true },
                     onSetup = { showSettings = true },
@@ -185,13 +172,7 @@ fun SpotterScreen(
 private fun DataBar(vm: SpotterViewModel, frame: OverlayFrame, nowMs: Long) {
     val c = LocalPfd.current
     val u = vm.user
-    val (stateText, stateColor) = when (vm.status) {
-        TrafficStatus.WaitingForLocation -> "GPS WAIT" to c.advisory
-        TrafficStatus.Loading -> "LOADING" to c.advisory
-        TrafficStatus.Live -> "LIVE ${((nowMs - vm.lastUpdateMs) / 1000).coerceAtLeast(0)}s" to c.value
-        TrafficStatus.Error -> "NO DATA" to c.warning
-        TrafficStatus.Paused -> "FEED PAUSED ${((vm.pausedUntilMs - nowMs) / 1000).coerceAtLeast(0)}s" to c.advisory
-    }
+    val (stateText, stateColor) = feedState(vm, nowMs, c).let { (t, col) -> (if (t.startsWith("PAUSED")) "FEED $t" else t) to col }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp).pfdPanel(c).padding(horizontal = 8.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -240,27 +221,61 @@ private fun Advisories(
     }
 }
 
-/** Bottom softkeys, as on the G1000 bezel. */
+/** Bottom softkeys, as on the G1000 bezel. Range and ground traffic live in Setup. */
 @Composable
 private fun SoftkeyBar(
-    vm: SpotterViewModel,
     cameraGranted: Boolean,
     onNearby: () -> Unit,
     onSetup: () -> Unit,
     onCamera: () -> Unit,
 ) {
-    val s = vm.settings
-    val idx = RANGES.indexOfFirst { it >= s.rangeNm }.let { if (it < 0) RANGES.lastIndex else it }
     Row(
         Modifier.fillMaxWidth().padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val k = Modifier.weight(1f)
         Softkey("NRST", k, onClick = onNearby)
-        Softkey("RNG−", k, enabled = idx > 0) { vm.settings = s.copy(rangeNm = RANGES[(idx - 1).coerceAtLeast(0)]) }
-        Softkey("RNG+", k, enabled = idx < RANGES.lastIndex) { vm.settings = s.copy(rangeNm = RANGES[(idx + 1).coerceAtMost(RANGES.lastIndex)]) }
-        Softkey("GND", k, active = s.showGround) { vm.settings = s.copy(showGround = !s.showGround) }
         if (!cameraGranted) Softkey("CAM", k, onClick = onCamera)
         Softkey("SETUP", k, onClick = onSetup)
+    }
+}
+
+/** Feed status text and colour, shared by the data bar and the scope panels. */
+private fun feedState(vm: SpotterViewModel, nowMs: Long, c: PfdColors): Pair<String, Color> = when (vm.status) {
+    TrafficStatus.WaitingForLocation -> "GPS WAIT" to c.advisory
+    TrafficStatus.Loading -> "LOADING" to c.advisory
+    TrafficStatus.Live -> "LIVE ${((nowMs - vm.lastUpdateMs) / 1000).coerceAtLeast(0)}s" to c.value
+    TrafficStatus.Error -> "NO DATA" to c.warning
+    TrafficStatus.Paused -> "PAUSED ${((vm.pausedUntilMs - nowMs) / 1000).coerceAtLeast(0)}s" to c.advisory
+}
+
+/**
+ * Vector Scope bottom row: traffic, range and GPS quality on the left, the scope in the centre, and the
+ * lock and feed status on the right.
+ */
+@Composable
+private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: State<Long>, nowMs: Long) {
+    val c = LocalPfd.current
+    val u = vm.user
+    val sel = frame.items.firstOrNull { it.ac.hex == vm.selectedHex }
+    val (feed, feedColor) = feedState(vm, nowMs, c)
+    val dim = c.text.copy(alpha = 0.6f)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ScopeSidePanel(c, alignEnd = false, modifier = Modifier.weight(1f)) {
+            ScopeStat("TRFC", "${frame.items.size}", c.value, c, alignEnd = false)
+            ScopeStat("RNG", "${vm.settings.rangeNm.toInt()}NM", c.value, c, alignEnd = false)
+            val acc = u?.accuracyM
+            ScopeStat("GPS", acc?.let { "\u00B1${it.toInt()}M" } ?: "---", if (acc != null && acc > 200f) c.advisory else c.value, c, alignEnd = false)
+        }
+        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.size(150.dp))
+        ScopeSidePanel(c, alignEnd = true, modifier = Modifier.weight(1f)) {
+            ScopeStat("LOCK", sel?.ac?.label ?: "NONE", if (sel == null) dim else c.selected, c, alignEnd = true)
+            ScopeStat("DIST", sel?.let { Fmt.distShort(it.enu.groundDistM) } ?: "---", if (sel == null) dim else c.value, c, alignEnd = true)
+            ScopeStat("FEED", feed, feedColor, c, alignEnd = true)
+        }
     }
 }
