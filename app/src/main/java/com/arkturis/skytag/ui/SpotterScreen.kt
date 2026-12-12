@@ -159,6 +159,7 @@ fun SpotterScreen(
                 vm.settings, onChange = { vm.settings = it }, onDismiss = { showSettings = false },
                 onReset = { vm.resetSettings() },
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
+                gpsAccuracyM = vm.user?.accuracyM,
             )
         }
         if (showCompassHelp) {
@@ -250,32 +251,32 @@ private fun feedState(vm: SpotterViewModel, nowMs: Long, c: PfdColors): Pair<Str
 }
 
 /**
- * Vector Scope bottom row: traffic, range and GPS quality on the left, the scope in the centre, and the
- * lock and feed status on the right.
+ * Vector Scope bottom row, kept sparse: feed age and traffic count on the left, the scope in the centre,
+ * and the locked aircraft on the right only while there is a lock. Range and GPS accuracy are in Setup.
  */
 @Composable
 private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: State<Long>, nowMs: Long) {
     val c = LocalPfd.current
-    val u = vm.user
     val sel = frame.items.firstOrNull { it.ac.hex == vm.selectedHex }
     val (feed, feedColor) = feedState(vm, nowMs, c)
-    val dim = c.text.copy(alpha = 0.6f)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ScopeSidePanel(c, alignEnd = false, modifier = Modifier.weight(1f)) {
-            ScopeStat("TRFC", "${frame.items.size}", c.value, c, alignEnd = false)
-            ScopeStat("RNG", "${vm.settings.rangeNm.toInt()}NM", c.value, c, alignEnd = false)
-            val acc = u?.accuracyM
-            ScopeStat("GPS", acc?.let { "\u00B1${it.toInt()}M" } ?: "---", if (acc != null && acc > 200f) c.advisory else c.value, c, alignEnd = false)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomStart) {
+            ScopeSidePanel(c, alignEnd = false) {
+                ScopeStat("FEED", feed, feedColor, c, alignEnd = false)
+                ScopeStat("TRFC", "${frame.items.size}", c.value, c, alignEnd = false)
+            }
         }
         RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.size(150.dp))
-        ScopeSidePanel(c, alignEnd = true, modifier = Modifier.weight(1f)) {
-            ScopeStat("LOCK", sel?.ac?.label ?: "NONE", if (sel == null) dim else c.selected, c, alignEnd = true)
-            ScopeStat("DIST", sel?.let { Fmt.distShort(it.enu.groundDistM) } ?: "---", if (sel == null) dim else c.value, c, alignEnd = true)
-            ScopeStat("FEED", feed, feedColor, c, alignEnd = true)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
+            if (sel != null) {
+                ScopeSidePanel(c, alignEnd = true) {
+                    ScopeStat("LOCK", sel.ac.label, c.selected, c, alignEnd = true)
+                }
+            }
         }
     }
 }

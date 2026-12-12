@@ -182,6 +182,7 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
     onReset: () -> Unit = {},
     onCompassHelp: () -> Unit = {},
+    gpsAccuracyM: Float? = null,
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
@@ -195,6 +196,15 @@ fun SettingsSheet(
                 "SETTINGS ARE SAVED ON THIS PHONE ONLY AND NEVER SENT ANYWHERE.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
+
+            Section("STATUS")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("GPS ACCURACY", Modifier.weight(1f), style = pfdText(13, c.text))
+                Text(
+                    gpsAccuracyM?.let { "\u00B1${it.roundToInt()} M" } ?: "NO FIX",
+                    style = pfdText(13, if (gpsAccuracyM == null || gpsAccuracyM > 200f) c.advisory else c.value),
+                )
+            }
 
             Section("TRAFFIC")
             Text("RANGE  ${settings.rangeNm.roundToInt()}NM", style = pfdText(13, c.value))
