@@ -48,12 +48,16 @@ reported), and projects them onto the screen using the camera's real focal lengt
 - **G1000 PFD** (default): modelled on a Garmin G1000 primary flight display. A data bar across the top,
   an azimuth tape (like the heading tape) and an elevation tape (like the altitude tape) at the view's own
   scale, a fixed boresight, corner brackets and data tags that grow as traffic gets closer, a magenta
-  selected target with bugs on both tapes, yellow advisories and softkeys (NRST, RNG−/RNG+, GND, SETUP).
+  selected target with bugs on both tapes, yellow advisories and softkeys (NRST, SETUP).
 - **Vector Scope**: an original retro space-sim cockpit look (`ui/Scope.kt`). A round proximity scope seen
   from above with the view direction up, rings at thirds of the range, the camera's field of view as a
-  wedge, and a blip per aircraft (filled above the horizon, hollow below); a gunsight reticle; four-arrow
-  lock markers; and a one-line terminal readout of view direction, elevation and the locked target.
+  wedge, and a blip per aircraft (filled above the horizon, hollow below), centred at the bottom of the
+  screen; four-arrow lock markers; and terminal-style panels either side of the scope with traffic count,
+  range and GPS quality on the left and the locked target, its distance and the feed status on the right.
 - **Minimal**: brackets, labels and the data bar, with no tapes.
+
+On every skin the main screen has only NRST and SETUP (plus CAM while the camera is off); range and
+ground traffic are set in Setup.
 
 <img src="docs/scope-skin-preview.png" width="300" alt="Design preview of the Vector Scope skin">
 
