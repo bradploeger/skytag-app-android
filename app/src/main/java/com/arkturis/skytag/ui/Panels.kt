@@ -184,6 +184,7 @@ fun SettingsSheet(
     onCompassHelp: () -> Unit = {},
     gpsAccuracyM: Float? = null,
     onSight: () -> Unit = {},
+    onManifesto: () -> Unit = {},
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
@@ -310,6 +311,13 @@ fun SettingsSheet(
                     "shown where they were last reported. Not for navigation.",
                 style = pfdText(12, c.advisory, bold = false),
             )
+            Section("ABOUT")
+            Text(
+                "I built SkyTag on one belief: your personal data is not a product. My manifesto explains why, " +
+                    "in full. —Brad Ploeger",
+                style = pfdText(12, c.text, bold = false),
+            )
+            Softkey("READ MY MANIFESTO", Modifier.fillMaxWidth(), onClick = onManifesto)
             Spacer(Modifier.height(10.dp))
             Softkey("RESET ALL SETTINGS", Modifier.fillMaxWidth(), onClick = onReset)
         }
