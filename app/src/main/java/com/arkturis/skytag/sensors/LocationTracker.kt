@@ -24,6 +24,8 @@ data class UserPosition(
     val geoidSepM: Double,
     /** Magnetic declination here, degrees east of true north (computed on the phone from the built-in model). */
     val declinationDeg: Double,
+    /** Ground speed from GPS, m/s, when the fix has one (used to recognise the aircraft you're riding in). */
+    val speedMps: Double? = null,
 )
 
 /**
@@ -84,6 +86,7 @@ class LocationTracker(context: Context, private val onUpdate: (UserPosition) -> 
                 lat = loc.latitude, lon = loc.longitude, heightM = h, hasAltitude = loc.hasAltitude(),
                 accuracyM = if (loc.hasAccuracy()) loc.accuracy else null,
                 geoidSepM = sep, declinationDeg = decl,
+                speedMps = if (loc.hasSpeed()) loc.speed.toDouble() else null,
             ),
         )
     }

@@ -77,7 +77,14 @@ the real disc. The first sighting, near the centre, sets the compass correction;
 one, with the body in a target circle above or below the centre, sets the scale
 (`geo/Calibration.kt`). Setup → SHOW SUN AND MOON (on by default) marks both in the main view, so a
 compass that has drifted is obvious: if the marker isn't on the real disc, aircraft labels are off by
-the same amount. When the app opens with the sun or moon up, it offers a sighting; untick "Ask me each
+the same amount. The Vector Scope marks the sun and moon on its rim at their compass direction.
+
+**Traffic filters.** Setup → HIDE TRAFFIC BELOW (off, 1°, 2°, 3°, 5° or 8°) leaves off aircraft lower in
+the sky than the cutoff, such as approaches to a nearby airport hidden by buildings and trees; the
+angle already accounts for distance. A selected aircraft always shows, and the NRST list shows
+everything. When the phone's GPS says you're moving faster than about 60 kt, an aircraft within a
+quarter mile and 500 ft of you is taken to be the one you're riding in and left off
+(`geo/TrafficFilter.kt`). When the app opens with the sun or moon up, it offers a sighting; untick "Ask me each
 time" to stop that, or switch it in Setup → ASK TO SIGHT WHEN THE APP OPENS. The preview exposure is turned
 down while sighting so the disc is easier to see. Nothing is fetched for this. The compass and scale
 sliders remain in Setup for manual adjustment.

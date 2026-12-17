@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.hardware.SensorManager
 import com.arkturis.skytag.Settings
+import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.OrientationTracker
 import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.data.Names
@@ -217,6 +218,22 @@ fun SettingsSheet(
                     }
                 }
             }
+            Text(
+                "HIDE TRAFFIC BELOW  " + if (settings.minElevationDeg <= 0f) "OFF" else "${settings.minElevationDeg.roundToInt()}°",
+                style = pfdText(13, c.value),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TrafficFilter.MIN_ELEVATION_STEPS.forEach { e ->
+                    Softkey(if (e <= 0f) "OFF" else "${e.roundToInt()}°", Modifier.weight(1f), active = settings.minElevationDeg == e) {
+                        onChange(settings.copy(minElevationDeg = e))
+                    }
+                }
+            }
+            Text(
+                "Leaves off aircraft lower in the sky than this, such as traffic near the horizon hidden behind " +
+                    "buildings or trees. A selected aircraft still shows, and the NRST list shows everything.",
+                style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("SHOW TRAFFIC ON THE GROUND", Modifier.weight(1f), style = pfdText(13, c.text))
                 Switch(
