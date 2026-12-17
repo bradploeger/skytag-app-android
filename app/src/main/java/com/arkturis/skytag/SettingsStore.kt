@@ -29,6 +29,7 @@ class SettingsStore(private val context: Context) {
         context.settingsDataStore.edit { p ->
             p[floatPreferencesKey(Settings.K_RANGE)] = s.rangeNm
             p[floatPreferencesKey(Settings.K_SCALE)] = s.scale
+            p[floatPreferencesKey(Settings.K_MIN_EL)] = s.minElevationDeg
             p[floatPreferencesKey(Settings.K_OFFSET)] = s.headingOffsetDeg
             p[booleanPreferencesKey(Settings.K_GROUND)] = s.showGround
             p[booleanPreferencesKey(Settings.K_SUN_MOON)] = s.showSunMoon

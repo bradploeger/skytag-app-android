@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.NM_TO_M
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -109,6 +111,25 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
             if (p.enu.elevationDeg >= 0) drawRect(col, Offset(pos.x - s, pos.y - s), Size(2 * s, 2 * s))
             else drawRect(col, Offset(pos.x - s, pos.y - s), Size(2 * s, 2 * s), style = Stroke(1.5f * density))
             if (sel) drawCircle(col, s + 5 * density, pos, style = Stroke(1.5f * density))
+        }
+        // Sun and moon on the rim at their compass direction (they're too far away for any range ring).
+        val rimR = r - 9 * density
+        fun rimPos(azDeg: Double): Offset {
+            val a = Math.toRadians(wrap180(azDeg - aim))
+            return Offset(cx + (rimR * sin(a)).toFloat(), cy - (rimR * cos(a)).toFloat())
+        }
+        val sunAt = frame.bodies.firstOrNull { it.body == Astro.Body.SUN }?.let { rimPos(it.azimuthDeg) }
+        for (b in frame.bodies) {
+            val at = rimPos(b.azimuthDeg)
+            val br = 4f * density
+            drawCircle(Color.Black.copy(alpha = 0.6f), br + 2 * density, at)
+            if (b.body == Astro.Body.SUN) {
+                drawCircle(c.advisory, br, at)
+            } else {
+                // Lit side toward the sun's mark on the rim when it's up; otherwise the usual waxing/waning side.
+                val limb = sunAt?.let { atan2(it.y - at.y, it.x - at.x) } ?: if (b.waxing) 0f else Math.PI.toFloat()
+                drawPhase(at, br, b.illuminated, limb, c.text)
+            }
         }
         drawCircle(c.boresight, 2.5f * density, Offset(cx, cy))  // you
         val t = tm.measure("${rangeNm.roundToInt()}NM", monoText(10, line))

@@ -184,7 +184,7 @@ fun SpotterScreen(
         }
 
         if (showList) {
-            NearbySheet(frame.items, vm.selectedHex, onPick = { vm.selectedHex = it; showList = false }, onDismiss = { showList = false })
+            NearbySheet(frame.listed, vm.selectedHex, onPick = { vm.selectedHex = it; showList = false }, onDismiss = { showList = false })
         }
         if (showSettings) {
             SettingsSheet(

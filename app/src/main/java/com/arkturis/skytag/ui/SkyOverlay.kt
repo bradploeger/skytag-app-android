@@ -23,6 +23,7 @@ import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.Enu
+import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.geo.EnuFrame
 import com.arkturis.skytag.geo.GeoPoint
 import com.arkturis.skytag.geo.NM_TO_M
@@ -41,7 +42,10 @@ class Projected(val ac: Aircraft, val enu: Enu, val sp: ScreenPoint)
 
 /** What the overlay last drew, shared with the tapes, the tap handler and the details window. */
 class OverlayFrame {
+    /** Aircraft shown on screen: in range, not below the elevation cutoff (unless selected), not your own. */
     @Volatile var items: List<Projected> = emptyList()
+    /** Everything in range except your own aircraft, including traffic below the cutoff (for the NRST list). */
+    @Volatile var listed: List<Projected> = emptyList()
     /** True azimuth of the screen centre, degrees. */
     @Volatile var aimAzDeg: Double? = null
     /** Elevation of the screen centre, degrees. */
@@ -52,6 +56,8 @@ class OverlayFrame {
     @Volatile var viewWidthPx: Float = 0f
     /** The sun or moon sighting as last drawn (calibration only). */
     @Volatile var sight: SightFrame? = null
+    /** Sun and moon above the horizon, for the Vector Scope (Setup → SHOW SUN AND MOON). */
+    @Volatile var bodies: List<Astro.Sighting> = emptyList()
 }
 
 private const val MAX_LABELS = 25
@@ -100,7 +106,7 @@ fun SkyOverlay(
         val displayRotation = view.display?.rotation ?: Surface.ROTATION_0
         val matrix = orientation.screenToWorld(displayRotation, rot)
         if (u == null || matrix == null) {
-            out.items = emptyList(); out.aimAzDeg = null; out.aimElDeg = null; out.sight = null
+            out.items = emptyList(); out.listed = emptyList(); out.aimAzDeg = null; out.aimElDeg = null; out.sight = null
             return@Canvas
         }
         val s = vm.settings
@@ -120,6 +126,12 @@ fun SkyOverlay(
         out.viewWidthPx = size.width
 
         drawHorizon(projector, toSensor, colors)
+        out.bodies = if (s.showSunMoon) {
+            val t = System.currentTimeMillis()
+            listOf(Astro.Body.SUN, Astro.Body.MOON)
+                .map { Astro.sight(it, t, u.lat, u.lon, u.heightM) }
+                .filter { it.elevationDeg >= -1.0 }
+        } else emptyList()
         if (sighting == null) {
             out.sight = null
             if (s.showSunMoon) drawSkyBodies(System.currentTimeMillis(), u.lat, u.lon, u.heightM, projector, toSensor, out.pxPerDeg, colors, measurer)
@@ -133,17 +145,25 @@ fun SkyOverlay(
         val frame = EnuFrame(GeoPoint(u.lat, u.lon, u.heightM))
         val now = System.currentTimeMillis()
         val rangeM = s.rangeNm * NM_TO_M
-        val items = vm.traffic.asSequence()
+        val selected = vm.selectedHex
+        val listed = vm.traffic.asSequence()
             .filter { s.showGround || !it.onGround }
             .mapNotNull { ac ->
                 val enu = frame.toEnu(ac.positionAt(now, u.heightM, u.geoidSepM))
-                if (enu.groundDistM > rangeM) null else Projected(ac, enu, projector.project(enu.rotatedBearing(toSensor)))
+                when {
+                    enu.groundDistM > rangeM -> null
+                    TrafficFilter.isOwnAircraft(enu, u.speedMps) -> null   // the plane you're on
+                    else -> Projected(ac, enu, projector.project(enu.rotatedBearing(toSensor)))
+                }
             }
             .sortedByDescending { it.enu.rangeM } // far first, so near ones draw on top
             .toList()
+        // Traffic low in the sky is usually hidden by buildings and trees: leave it off unless it's selected.
+        val minEl = s.minElevationDeg.toDouble()
+        val items = listed.filter { !TrafficFilter.belowCutoff(it.enu, minEl) || it.ac.hex == selected }
+        out.listed = listed
         out.items = items
 
-        val selected = vm.selectedHex
         // Where the selected aircraft is expected to fly in the next 5 minutes, under the brackets.
         items.firstOrNull { it.ac.hex == selected }?.let { p ->
             val ahead = p.ac.pathAhead(now, u.heightM, u.geoidSepM, aheadS = FORECAST_MIN * 60.0, stepS = FORECAST_STEP_S)

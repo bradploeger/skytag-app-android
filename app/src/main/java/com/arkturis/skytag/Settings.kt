@@ -19,12 +19,15 @@ data class Settings(
     val showSunMoon: Boolean = true,
     /** When the app opens with the sun or moon up, offer to sight it. */
     val askSightOnLaunch: Boolean = true,
+    /** Hide aircraft less than this many degrees above the horizon (0 = show all), for views blocked by buildings or trees. */
+    val minElevationDeg: Float = 0f,
 ) {
     /** The same settings with every value forced into its allowed range (unknown ids are kept; the UI falls back). */
     fun sanitized(): Settings = copy(
         rangeNm = rangeNm.finiteOr(30f).coerceIn(5f, 55f),
         scale = scale.finiteOr(1f).coerceIn(0.75f, 1.35f),
         headingOffsetDeg = headingOffsetDeg.finiteOr(0f).coerceIn(-30f, 30f),
+        minElevationDeg = minElevationDeg.finiteOr(0f).coerceIn(0f, 10f),
         paletteId = paletteId.take(32),
         skinId = skinId.take(32),
     )
@@ -33,7 +36,7 @@ data class Settings(
     fun toMap(): Map<String, Any> = mapOf(
         K_RANGE to rangeNm, K_SCALE to scale, K_OFFSET to headingOffsetDeg,
         K_GROUND to showGround, K_PALETTE to paletteId, K_SKIN to skinId, K_SUN_MOON to showSunMoon,
-        K_ASK_SIGHT to askSightOnLaunch,
+        K_ASK_SIGHT to askSightOnLaunch, K_MIN_EL to minElevationDeg,
     )
 
     companion object {
@@ -45,6 +48,7 @@ data class Settings(
         const val K_SKIN = "skin"
         const val K_SUN_MOON = "show_sun_moon"
         const val K_ASK_SIGHT = "ask_sight_on_launch"
+        const val K_MIN_EL = "min_elevation_deg"
 
         /** Rebuilds settings from stored values; anything missing or of the wrong type gets its default. */
         fun fromMap(m: Map<String, Any?>): Settings {
@@ -58,6 +62,7 @@ data class Settings(
                 skinId = (m[K_SKIN] as? String) ?: d.skinId,
                 showSunMoon = (m[K_SUN_MOON] as? Boolean) ?: d.showSunMoon,
                 askSightOnLaunch = (m[K_ASK_SIGHT] as? Boolean) ?: d.askSightOnLaunch,
+                minElevationDeg = (m[K_MIN_EL] as? Float) ?: d.minElevationDeg,
             ).sanitized()
         }
     }
