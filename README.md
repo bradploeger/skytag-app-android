@@ -157,4 +157,4 @@ CoreLocation give the same inputs; the rest is SwiftUI + AVFoundation preview.
 
 ## Manifesto
 
-I build every project by the principles in my personal manifesto on privacy, freedom, transparency and authenticity. SkyTag never saves or logs your personal data, device data or any location finer than a tenth of a degree, and the app shows the full manifesto under SETUP → ABOUT. Read the full text in [MANIFESTO.md](MANIFESTO.md) or at [bradploeger.com/manifesto](https://bradploeger.com/manifesto/).
+I build every project by the principles in my personal manifesto on privacy, freedom, transparency and authenticity. SkyTag never saves or logs your personal data, device data or any location finer than a tenth of a degree, and SETUP → ABOUT links to the manifesto. Read the full text at [bradploeger.com/manifesto](https://bradploeger.com/manifesto/).

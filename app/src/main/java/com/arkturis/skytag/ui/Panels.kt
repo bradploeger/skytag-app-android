@@ -334,12 +334,15 @@ fun SettingsSheet(
                     "in full. —Brad Ploeger",
                 style = pfdText(12, c.text, bold = false),
             )
-            Softkey("READ MY MANIFESTO", Modifier.fillMaxWidth(), onClick = onManifesto)
+            Softkey("READ MY MANIFESTO  ›", Modifier.fillMaxWidth(), onClick = onManifesto)
             Spacer(Modifier.height(10.dp))
             Softkey("RESET ALL SETTINGS", Modifier.fillMaxWidth(), onClick = onReset)
         }
     }
 }
+
+/** Brad's manifesto in full. The app links to it rather than bundling a copy that can fall behind. */
+internal const val MANIFESTO_URL = "https://bradploeger.com/manifesto/"
 
 @Composable
 private fun Section(title: String) {

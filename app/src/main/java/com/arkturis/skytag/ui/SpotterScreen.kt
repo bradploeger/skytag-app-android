@@ -1,5 +1,7 @@
 package com.arkturis.skytag.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -66,7 +68,6 @@ fun SpotterScreen(
     var showList by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showCompassHelp by remember { mutableStateOf(false) }
-    var showManifesto by remember { mutableStateOf(false) }
     var sighting by remember { mutableStateOf<SightingSession?>(null) }
     var launchPrompt by remember { mutableStateOf<Astro.Body?>(null) }
     // Once per launch, after saved settings and a location fix are in: offer a sighting if the sun or moon is up.
@@ -193,11 +194,10 @@ fun SpotterScreen(
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
                 gpsAccuracyM = vm.user?.accuracyM,
                 onSight = { showSettings = false; sighting = startSighting(vm) },
-                onManifesto = { showSettings = false; showManifesto = true },
+                onManifesto = {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MANIFESTO_URL)))
+                },
             )
-        }
-        if (showManifesto) {
-            ManifestoSheet(onDismiss = { showManifesto = false })
         }
         launchPrompt?.let { body ->
             LaunchSightSheet(
