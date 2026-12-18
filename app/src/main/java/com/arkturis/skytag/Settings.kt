@@ -21,6 +21,8 @@ data class Settings(
     val askSightOnLaunch: Boolean = true,
     /** Hide aircraft less than this many degrees above the horizon (0 = show all), for views blocked by buildings or trees. */
     val minElevationDeg: Float = 0f,
+    /** Low power mode: slower redraws, camera and polling. Also turns on by itself with Android's Battery Saver. */
+    val lowPower: Boolean = false,
 ) {
     /** The same settings with every value forced into its allowed range (unknown ids are kept; the UI falls back). */
     fun sanitized(): Settings = copy(
@@ -36,7 +38,7 @@ data class Settings(
     fun toMap(): Map<String, Any> = mapOf(
         K_RANGE to rangeNm, K_SCALE to scale, K_OFFSET to headingOffsetDeg,
         K_GROUND to showGround, K_PALETTE to paletteId, K_SKIN to skinId, K_SUN_MOON to showSunMoon,
-        K_ASK_SIGHT to askSightOnLaunch, K_MIN_EL to minElevationDeg,
+        K_ASK_SIGHT to askSightOnLaunch, K_MIN_EL to minElevationDeg, K_LOW_POWER to lowPower,
     )
 
     companion object {
@@ -49,6 +51,7 @@ data class Settings(
         const val K_SUN_MOON = "show_sun_moon"
         const val K_ASK_SIGHT = "ask_sight_on_launch"
         const val K_MIN_EL = "min_elevation_deg"
+        const val K_LOW_POWER = "low_power"
 
         /** Rebuilds settings from stored values; anything missing or of the wrong type gets its default. */
         fun fromMap(m: Map<String, Any?>): Settings {
@@ -63,6 +66,7 @@ data class Settings(
                 showSunMoon = (m[K_SUN_MOON] as? Boolean) ?: d.showSunMoon,
                 askSightOnLaunch = (m[K_ASK_SIGHT] as? Boolean) ?: d.askSightOnLaunch,
                 minElevationDeg = (m[K_MIN_EL] as? Float) ?: d.minElevationDeg,
+                lowPower = (m[K_LOW_POWER] as? Boolean) ?: d.lowPower,
             ).sanitized()
         }
     }

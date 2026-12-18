@@ -37,16 +37,20 @@ class LocationTracker(context: Context, private val onUpdate: (UserPosition) -> 
     private var best: Location? = null
 
     @SuppressLint("MissingPermission") // callers check permission first
-    fun start() {
-        val wanted = buildList {
-            add(LocationManager.GPS_PROVIDER)
-            add(LocationManager.NETWORK_PROVIDER)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
-        }
+    /**
+     * Starts updates every 3 s (10 s in low power mode). Uses the platform's fused provider alone when
+     * there is one (Android 12+): it already blends GPS, Wi-Fi and cell, so also asking GPS and network
+     * directly would keep two or three location engines running for the same answer.
+     */
+    fun start(lowPower: Boolean = false) {
         val enabled = runCatching { lm.getProviders(true) }.getOrDefault(emptyList())
-        for (p in wanted.filter { it in enabled }) {
+        val fused = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocationManager.FUSED_PROVIDER in enabled
+        val wanted = if (fused) listOf(LocationManager.FUSED_PROVIDER)
+        else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in enabled }
+        val intervalMs = if (lowPower) 10_000L else 3_000L
+        for (p in wanted) {
             runCatching { lm.getLastKnownLocation(p) }.getOrNull()?.let { consider(it) }
-            runCatching { lm.requestLocationUpdates(p, 2_000L, 5f, this, Looper.getMainLooper()) }
+            runCatching { lm.requestLocationUpdates(p, intervalMs, 5f, this, Looper.getMainLooper()) }
         }
     }
 

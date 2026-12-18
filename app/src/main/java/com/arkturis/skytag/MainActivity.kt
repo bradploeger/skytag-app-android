@@ -32,6 +32,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The overlay redraws at most 30 times a second, so there's no need for a 90/120 Hz display mode.
+        window.attributes = window.attributes.also { it.preferredRefreshRate = 60f }
         setContent {
             val vm: SpotterViewModel = viewModel()
             SkyTagTheme(PfdPalettes.byId(vm.settings.paletteId)) { App(vm) }

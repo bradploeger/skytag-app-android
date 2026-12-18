@@ -74,7 +74,8 @@ class OrientationTracker(context: Context) : SensorEventListener {
     }
 
     fun start() {
-        sensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        // ~30 Hz, matching the overlay's redraw rate (SENSOR_DELAY_GAME would be ~50 Hz).
+        sensor?.let { sm.registerListener(this, it, SAMPLE_US) }
         mag?.let { sm.registerListener(magListener, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
@@ -127,7 +128,8 @@ class OrientationTracker(context: Context) : SensorEventListener {
     }
 
     companion object {
-        private const val SMOOTHING = 0.25f
+        private const val SMOOTHING = 0.3f
+        private const val SAMPLE_US = 33_000
         const val ACCURACY_UNKNOWN = -100
         /** Heading accuracy worse than this (when the phone reports one) counts as a poor compass. */
         const val HEADING_POOR_DEG = 30f

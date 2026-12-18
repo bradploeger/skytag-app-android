@@ -186,6 +186,7 @@ fun SettingsSheet(
     gpsAccuracyM: Float? = null,
     onSight: () -> Unit = {},
     onManifesto: () -> Unit = {},
+    systemPowerSave: Boolean = false,
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
@@ -206,6 +207,24 @@ fun SettingsSheet(
                 Text(
                     gpsAccuracyM?.let { "\u00B1${it.roundToInt()} M" } ?: "NO FIX",
                     style = pfdText(13, if (gpsAccuracyM == null || gpsAccuracyM > 200f) c.advisory else c.value),
+                )
+            }
+
+            Section("POWER")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("LOW POWER MODE", style = pfdText(13, c.text))
+                    Text(
+                        if (systemPowerSave) "On now because Battery Saver is on." else
+                            "Redraws 15 times a second instead of 30, runs the camera at lower resolution and " +
+                                "frame rate, and checks for traffic every 20 s. Turns on by itself with Battery Saver.",
+                        style = pfdText(11, if (systemPowerSave) c.advisory else c.text.copy(alpha = 0.7f), bold = false),
+                    )
+                }
+                Switch(
+                    checked = settings.lowPower || systemPowerSave, enabled = !systemPowerSave,
+                    onCheckedChange = { onChange(settings.copy(lowPower = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
                 )
             }
 
