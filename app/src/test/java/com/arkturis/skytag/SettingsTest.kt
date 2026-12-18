@@ -5,7 +5,7 @@ import org.junit.Test
 
 class SettingsTest {
     @Test fun roundTrip() {
-        val s = Settings(rangeNm = 40f, scale = 1.12f, headingOffsetDeg = -7f, showGround = true, paletteId = "night", skinId = "scope", showSunMoon = false, askSightOnLaunch = false, minElevationDeg = 3f)
+        val s = Settings(rangeNm = 40f, scale = 1.12f, headingOffsetDeg = -7f, showGround = true, paletteId = "night", skinId = "scope", showSunMoon = false, askSightOnLaunch = false, minElevationDeg = 3f, lowPower = true)
         assertEquals(s, Settings.fromMap(s.toMap()))
     }
 

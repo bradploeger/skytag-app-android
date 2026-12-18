@@ -1,5 +1,12 @@
 package com.arkturis.skytag.ui
 
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import android.os.PowerManager
+import android.content.IntentFilter
+import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -81,16 +88,33 @@ fun SpotterScreen(
         }
     }
 
+    // Low power mode: the setting, or Android's Battery Saver.
+    val systemPowerSave = rememberSystemPowerSave()
+    val lowPower = vm.settings.lowPower || systemPowerSave
+    SideEffect { vm.lowPower = lowPower }
+
     LifecycleResumeEffect(Unit) {
-        orientation.start(); location.start(); vm.start()
-        onPauseOrDispose { orientation.stop(); location.stop(); vm.stop() }
+        orientation.start(); vm.start()
+        onPauseOrDispose { orientation.stop(); vm.stop() }
+    }
+    LifecycleResumeEffect(lowPower) {
+        location.start(lowPower)
+        onPauseOrDispose { location.stop() }
     }
     // Once the app is fully in the background, drop the position from memory too.
     LifecycleStartEffect(Unit) { onStopOrDispose { vm.forgetLocation() } }
 
-    // One shared frame clock for the overlay and both tapes.
+    // One shared frame clock for the overlay, tapes and scope, capped at 30 redraws a second (15 in low
+    // power mode). Redrawing at the display's full rate (up to 120 Hz on many phones) costs a lot of
+    // battery for no visible gain, and keeps the display from dropping to a lower refresh rate.
     val frameTick = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) withFrameMillis { frameTick.longValue = it } }
+    val frameIntervalMs = if (lowPower) 66L else 33L
+    LaunchedEffect(frameIntervalMs) {
+        while (true) {
+            withFrameMillis { frameTick.longValue = it }
+            delay(frameIntervalMs - 10)   // the next frame callback adds up to one refresh on top
+        }
+    }
     // Slower tick for text fields ("updated 3 s ago", details window).
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
@@ -99,7 +123,7 @@ fun SpotterScreen(
     val skin = Skin.byId(vm.settings.skinId)
 
     Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF040A12))) {
-        if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null) { lens = it }
+        if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null, lowPower = lowPower) { lens = it }
 
         SkyOverlay(
             vm = vm, orientation = orientation, lens = lens, cameraOn = cameraGranted, out = frame,
@@ -193,6 +217,7 @@ fun SpotterScreen(
                 onReset = { vm.resetSettings() },
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
                 gpsAccuracyM = vm.user?.accuracyM,
+                systemPowerSave = systemPowerSave,
                 onSight = { showSettings = false; sighting = startSighting(vm) },
                 onManifesto = {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MANIFESTO_URL)))
@@ -340,4 +365,22 @@ private fun startSighting(vm: SpotterViewModel): SightingSession {
     val u = vm.user
     val sunUp = u == null || Astro.sight(Astro.Body.SUN, System.currentTimeMillis(), u.lat, u.lon, u.heightM).elevationDeg > 2.0
     return SightingSession(if (sunUp) Astro.Body.SUN else Astro.Body.MOON, vm.settings)
+}
+
+/** Whether Android's Battery Saver is on, kept up to date while the screen is shown. */
+@Composable
+private fun rememberSystemPowerSave(): Boolean {
+    val ctx = LocalContext.current
+    val pm = remember { ctx.getSystemService(PowerManager::class.java) }
+    var on by remember { mutableStateOf(pm?.isPowerSaveMode == true) }
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, i: Intent?) { on = pm?.isPowerSaveMode == true }
+        }
+        ContextCompat.registerReceiver(
+            ctx, receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { ctx.unregisterReceiver(receiver) }
+    }
+    return on
 }

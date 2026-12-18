@@ -79,6 +79,13 @@ one, with the body in a target circle above or below the centre, sets the scale
 compass that has drifted is obvious: if the marker isn't on the real disc, aircraft labels are off by
 the same amount. The Vector Scope marks the sun and moon on its rim at their compass direction.
 
+**Battery.** The overlay, tapes and scope redraw at most 30 times a second rather than at the
+display's full rate (up to 120 Hz), and the app asks for a 60 Hz display mode. The camera preview uses
+the SurfaceView path at about 1440×1080 and 30 fps, location comes from the fused provider alone
+every 3 s, and the orientation sensor samples at 30 Hz. Setup → LOW POWER MODE (also on automatically
+with Battery Saver) halves the redraws, drops the camera to 960×720 at 15 fps, polls every 20 s and
+takes a location every 10 s.
+
 **Traffic filters.** Setup → HIDE TRAFFIC BELOW (off, 1°, 2°, 3°, 5° or 8°) leaves off aircraft lower in
 the sky than the cutoff, such as approaches to a nearby airport hidden by buildings and trees; the
 angle already accounts for distance. A selected aircraft always shows, and the NRST list shows

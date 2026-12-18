@@ -1,6 +1,8 @@
 package com.arkturis.skytag.camera
 
 import android.hardware.camera2.CameraCharacteristics
+import android.util.Range
+import android.util.Size
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
@@ -9,6 +11,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
@@ -33,13 +36,21 @@ data class LensInfo(val focalMm: Float, val sensorLongMm: Float, val streamAspec
  */
 @OptIn(ExperimentalCamera2Interop::class)
 @Composable
-fun CameraPreview(modifier: Modifier = Modifier, lowExposure: Boolean = false, onLens: (LensInfo?) -> Unit) {
+fun CameraPreview(
+    modifier: Modifier = Modifier,
+    lowExposure: Boolean = false,
+    /** Lower resolution and frame rate, to save battery. */
+    lowPower: Boolean = false,
+    onLens: (LensInfo?) -> Unit,
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            // SurfaceView path: the camera frames go straight to the display compositor instead of being
+            // copied through a texture each frame, which uses noticeably less GPU and battery.
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
         }
     }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -50,18 +61,25 @@ fun CameraPreview(modifier: Modifier = Modifier, lowExposure: Boolean = false, o
         if (!state.isExposureCompensationSupported) return@LaunchedEffect
         runCatching { cam.cameraControl.setExposureCompensationIndex(if (lowExposure) state.exposureCompensationRange.lower else 0) }
     }
-    DisposableEffect(owner) {
+    DisposableEffect(owner, lowPower) {
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
         future.addListener({
             val p = runCatching { future.get() }.getOrNull() ?: return@addListener onLens(null)
             provider = p
+            // A preview only has to look right on the phone's screen: about 1440×1080 is plenty (960×720
+            // in low power mode), at 30 fps (15 in low power mode) rather than the camera's maximum.
+            val target = if (lowPower) Size(960, 720) else Size(1440, 1080)
             val preview = Preview.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
                         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(target, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+                        )
                         .build(),
                 )
+                .setTargetFrameRate(if (lowPower) Range(10, 15) else Range(15, 30))
                 .build()
             preview.setSurfaceProvider(previewView.surfaceProvider)
             runCatching {

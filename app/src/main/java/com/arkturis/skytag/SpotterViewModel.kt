@@ -97,7 +97,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
                 if (traffic.isEmpty() && status != TrafficStatus.Error) status = TrafficStatus.Loading
-                var wait = POLL_MS
+                var wait = if (lowPower) POLL_LOW_POWER_MS else POLL_MS
                 try {
                     traffic = client.fetch(CoarseLocation.of(u.lat, u.lon))
                     lastUpdateMs = System.currentTimeMillis()
@@ -119,6 +119,12 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * True while low power mode is on (the setting, or Android's Battery Saver). Set by the screen; polls
+     * every 20 s instead of 10 s.
+     */
+    var lowPower by mutableStateOf(false)
+
     fun stop() {
         pollJob?.cancel()
         pollJob = null
@@ -133,6 +139,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         /** 10 s: the server caches each area briefly, and forecast paths keep markers moving in between. */
         const val SAVE_DELAY_MS = 500L
         const val POLL_MS = 10_000L
+        const val POLL_LOW_POWER_MS = 20_000L
         const val ERROR_RETRY_MS = 15_000L
         const val MAX_PAUSE_MS = 300_000L
     }
