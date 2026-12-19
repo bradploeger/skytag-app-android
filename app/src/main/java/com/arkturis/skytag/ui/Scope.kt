@@ -54,9 +54,9 @@ internal fun stalkFraction(elevationDeg: Double): Float {
  * 3D proximity scope, seen from behind and above the user with the view direction straight ahead (top).
  * The range rings lie on a tilted ground plane, so each aircraft's spot on the plane gives its azimuth
  * and distance, and a stalk rising from that spot gives its elevation angle (dashed and hanging down for
- * aircraft below the horizon). A ladder on the left marks the stalk heights for 10°, 30° and 60°. The
- * sweep line turns on the plane; blips brighten as it passes. The sun and moon stand on the rim on stalks
- * of their own.
+ * aircraft below the horizon). A ladder on the left marks the stalk heights for 10°, 30° and 60°. An
+ * arc sweep, a vertical loop through the zenith, turns around you; blips brighten as it passes. The sun
+ * and moon stand on the rim on stalks of their own.
  */
 @Composable
 fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?, rangeNm: Float, colors: PfdColors, modifier: Modifier = Modifier) {
@@ -109,18 +109,29 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
             drawLine(line.copy(alpha = 0.6f), Offset(cx, cy), plane(Math.toRadians(sgn * halfFov), 1.0), strokeWidth = 1f * density, pathEffect = dash)
         }
 
-        // Sweep on the plane, with a fading trail.
-        val sweepDeg = ((frameTick.value % SWEEP_PERIOD_MS) * 360.0 / SWEEP_PERIOD_MS)
-        for (k in 0 until 30) {
-            val p = Path().apply {
-                moveTo(cx, cy)
-                val a = plane(Math.toRadians(sweepDeg - (k + 1) * 3), 0.99); lineTo(a.x, a.y)
-                val b = plane(Math.toRadians(sweepDeg - k * 3), 0.99); lineTo(b.x, b.y)
-                close()
+        // Arc sweep: a vertical loop that rises from the rim, passes over the zenith above you and comes
+        // down the far side, turning around you. It sweeps every elevation at once, like a beam scanning
+        // the sky, and leaves a fading trail. One loop covers two opposite bearings, so a full turn takes
+        // twice the period and each direction is still swept once per period.
+        val sweepDeg = ((frameTick.value % (2 * SWEEP_PERIOD_MS)) * 360.0 / (2 * SWEEP_PERIOD_MS))
+        fun loop(azDeg: Double): Path {
+            val a = Math.toRadians(azDeg)
+            val sa = sin(a).toFloat(); val ca = cos(a).toFloat()
+            return Path().apply {
+                for (i in 0..36) {
+                    val t = Math.PI * i / 36   // 0 = rim ahead of the arc, π/2 = zenith, π = rim behind
+                    val ht = cos(t).toFloat(); val vt = sin(t).toFloat()
+                    val x = cx + ht * sa * rx
+                    val y = cy - ht * ca * ry - vt * stalkMax
+                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                }
             }
-            drawPath(p, line.copy(alpha = 0.3f * (1 - k / 30f)))
         }
-        drawLine(line, Offset(cx, cy), plane(Math.toRadians(sweepDeg), 1.0), strokeWidth = 2f * density)
+        for (k in 12 downTo 1) {
+            drawPath(loop(sweepDeg - k * 2.5), line.copy(alpha = 0.22f * (1 - k / 13f)), style = Stroke((1f + k * 0.35f) * density))
+        }
+        drawPath(loop(sweepDeg), line.copy(alpha = 0.25f), style = Stroke(6f * density))   // glow
+        drawPath(loop(sweepDeg), line, style = Stroke(1.8f * density))
 
         // Aircraft, back to front so nearer stalks draw over farther ones.
         val rangeM = rangeNm * NM_TO_M
@@ -129,8 +140,9 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
             Triple(p, relDeg, plane(Math.toRadians(relDeg), (p.enu.groundDistM / rangeM).coerceAtMost(1.0)))
         }.sortedBy { it.third.y }
         for ((p, relDeg, base) in placed) {
-            val since = (((sweepDeg - relDeg) % 360) + 360) % 360
-            val glow = (1.0 - since / 360.0 * 0.7).toFloat()
+            // Degrees since either side of the loop last passed this bearing.
+            val since = (((sweepDeg - relDeg) % 180) + 180) % 180
+            val glow = (1.0 - since / 180.0 * 0.7).toFloat()
             val sel = p.ac.hex == selectedHex
             val col = trafficColor(p.ac, sel, c).let { if (sel) it else it.copy(alpha = it.alpha * glow) }
             val top = Offset(base.x, base.y - stalkFraction(p.enu.elevationDeg) * stalkMax)

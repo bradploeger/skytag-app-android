@@ -50,11 +50,12 @@ reported), and projects them onto the screen using the camera's real focal lengt
   scale, a fixed boresight, corner brackets and data tags that grow as traffic gets closer, a magenta
   selected target with bugs on both tapes, yellow advisories and softkeys (NRST, SETUP).
 - **Vector Scope**: an original retro space-sim cockpit look (`ui/Scope.kt`). A 3D proximity scope at the
-  bottom of the screen, seen from behind and above you with the view direction ahead: range rings,
-  field-of-view wedge and a rotating sweep lie on a tilted ground plane, so an aircraft's spot on the
+  bottom of the screen, seen from behind and above you with the view direction ahead: range rings
+  and the field-of-view wedge lie on a tilted ground plane, an arc sweep (a vertical loop through the
+  zenith) turns around you, so an aircraft's spot on the
   plane gives its azimuth and distance, and a stalk rising from it gives its elevation angle (square-root
   scaled, with a 10°/30°/60° ladder; dashed and hanging down below the horizon). Blips brighten as the
-  sweep passes, and the sun and moon stand on the rim on stalks of their own
+  arc passes, and the sun and moon stand on the rim on stalks of their own
   (`docs/scope-3d-preview.png`); four-arrow lock markers; feed age
   and traffic count to the left of the scope, and the locked aircraft to the right only while there is a
   lock. Range and GPS accuracy are in Setup.
