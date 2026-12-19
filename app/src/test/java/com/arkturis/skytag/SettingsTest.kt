@@ -18,7 +18,7 @@ class SettingsTest {
     @Test fun outOfRangeIsClamped() {
         val m = mapOf(Settings.K_RANGE to 500f, Settings.K_SCALE to 0.1f, Settings.K_OFFSET to Float.NaN)
         val s = Settings.fromMap(m)
-        assertEquals(55f, s.rangeNm); assertEquals(0.75f, s.scale); assertEquals(0f, s.headingOffsetDeg)
+        assertEquals(40f, s.rangeNm); assertEquals(0.75f, s.scale); assertEquals(0f, s.headingOffsetDeg)
         assertEquals(-30f, Settings(headingOffsetDeg = -90f).sanitized().headingOffsetDeg)
     }
 }

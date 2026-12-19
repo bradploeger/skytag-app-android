@@ -38,7 +38,7 @@ apps since 31 Aug 2026).
 | Azimuth and elevation tapes | `ui/Tapes.kt` |
 | Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
 
-Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 60 nm of
+Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 45 nm of
 your 0.1° grid cell, then works out on the phone where each one is relative to your exact position,
 moves aircraft with a forecast along their path between updates (others stay where they were last
 reported), and projects them onto the screen using the camera's real focal length. Off-screen aircraft get arrows at the screen edge; pick one from
@@ -106,7 +106,7 @@ anywhere in the system.
 - The only network request carries the grid cell (`/v2/point/40.6/-73.8/60`). `CoarseCell` is the only
   type the network code accepts, and it can only format one decimal place (tested against 200,000
   random positions).
-- The radius is fixed (60 nm = largest range 55 nm + worst-case 4.3 nm cell offset), so it reveals
+- The radius is fixed (45 nm = largest range 40 nm + worst-case 4.3 nm cell offset), so it reveals
   nothing and nearby users share the server's cache.
 - `X-SkyTag-Auth: v1.<8-digit TOTP>` (RFC 6238, 30 s) proves a request comes from SkyTag, so only the app
   steers where the forecaster spends its adsb.lol queries. Every copy shares the secret, so the code is
