@@ -29,7 +29,7 @@ import kotlin.math.ceil
 class RetryLaterException(val seconds: Long) : IOException("Traffic service busy; retry in $seconds s")
 
 class AdsbClient(
-    private val baseUrl: String = RELAY_BASE,
+    private val baseUrl: String = FORECASTER_BASE,
     /** Shared TOTP secret (hex) from the build; empty in development builds, which then send no code. */
     private val authSecretHex: String = "",
 ) {
@@ -64,7 +64,7 @@ class AdsbClient(
     }
 
     companion object {
-        const val RELAY_BASE = "https://ads-b.arkturis.com"
+        const val FORECASTER_BASE = "https://ads-b.arkturis.com"
         const val USER_AGENT = "SkyTag/1"
 
         /** Aircraft without a forecast are shown at their last real position for at most this long, s. */

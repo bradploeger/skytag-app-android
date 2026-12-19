@@ -216,8 +216,8 @@ fun SettingsSheet(
                     Text("LOW POWER MODE", style = pfdText(13, c.text))
                     Text(
                         if (systemPowerSave) "On now because Battery Saver is on." else
-                            "Redraws 15 times a second instead of 30, runs the camera at lower resolution and " +
-                                "frame rate, and checks for traffic every 20 s. Turns on by itself with Battery Saver.",
+                            "Checks for traffic every 20 s instead of 5 s and takes a location fix every 60 s " +
+                                "instead of 10 s. Turns on by itself with Battery Saver.",
                         style = pfdText(11, if (systemPowerSave) c.advisory else c.text.copy(alpha = 0.7f), bold = false),
                     )
                 }
