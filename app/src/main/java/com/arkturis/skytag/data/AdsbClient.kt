@@ -71,7 +71,7 @@ class AdsbClient(
         const val OBSERVED_MAX_S = 120.0
 
         /** Largest viewing range offered in the app, nm. */
-        const val MAX_RANGE_NM = 55
+        const val MAX_RANGE_NM = 40
 
         /** Fixed request radius: the largest range plus the worst-case distance from the user to the cell centre. */
         val REQUEST_RADIUS_NM: Int = ceil(MAX_RANGE_NM + CoarseLocation.MAX_OFFSET_NM).toInt()

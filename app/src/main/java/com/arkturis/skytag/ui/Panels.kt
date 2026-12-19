@@ -173,7 +173,7 @@ fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -
 }
 
 /** Range choices in Setup, in nautical miles. */
-private val RANGE_PRESETS = listOf(5f, 10f, 15f, 20f, 30f, 40f, 55f)
+private val RANGE_PRESETS = listOf(5f, 10f, 15f, 20f, 25f, 30f, 40f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

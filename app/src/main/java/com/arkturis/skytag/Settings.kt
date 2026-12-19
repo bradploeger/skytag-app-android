@@ -26,7 +26,7 @@ data class Settings(
 ) {
     /** The same settings with every value forced into its allowed range (unknown ids are kept; the UI falls back). */
     fun sanitized(): Settings = copy(
-        rangeNm = rangeNm.finiteOr(30f).coerceIn(5f, 55f),
+        rangeNm = rangeNm.finiteOr(30f).coerceIn(5f, 40f),
         scale = scale.finiteOr(1f).coerceIn(0.75f, 1.35f),
         headingOffsetDeg = headingOffsetDeg.finiteOr(0f).coerceIn(-30f, 30f),
         minElevationDeg = minElevationDeg.finiteOr(0f).coerceIn(0f, 10f),
