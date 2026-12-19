@@ -349,7 +349,7 @@ private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: St
                 ScopeStat("TRFC", "${frame.items.size}", c.value, c, alignEnd = false)
             }
         }
-        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.size(width = 200.dp, height = 150.dp))
+        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.size(width = 200.dp, height = 170.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
             if (sel != null) {
                 ScopeSidePanel(c, alignEnd = true) {
