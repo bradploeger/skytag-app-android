@@ -307,7 +307,7 @@ private fun DrawScope.drawTarget(
     drawText(t3, topLeft = Offset(left, top + t1.size.height + t2.size.height))
 }
 
-private fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, stroke: Float, color: Color) {
+internal fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, stroke: Float, color: Color) {
     val l = c.x - half; val r = c.x + half; val t = c.y - half; val b = c.y + half
     val path = Path().apply {
         moveTo(l, t + corner); lineTo(l, t); lineTo(l + corner, t)
