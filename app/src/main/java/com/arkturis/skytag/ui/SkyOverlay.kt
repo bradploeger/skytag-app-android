@@ -178,10 +178,13 @@ fun SkyOverlay(
         // Selected target last, on top of everything.
         onScreen.firstOrNull { it.ac.hex == selected }?.let { drawSkinTarget(skin, it, true, true, rangeM, colors, measurer) }
 
-        val offScreen = items.filter { !it.sp.onScreen }
-        val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
-            offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
-        for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
+        // Edge carets for off-screen traffic on the Minimal skin only; the Vector Scope already shows it.
+        if (skin == Skin.MINIMAL) {
+            val offScreen = items.filter { !it.sp.onScreen }
+            val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
+                offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
+            for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
+        }
 
         if (sighting != null) {
             val body = Astro.sight(sighting.body, now, u.lat, u.lon, u.heightM)

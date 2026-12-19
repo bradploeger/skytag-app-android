@@ -41,7 +41,7 @@ apps since 31 Aug 2026).
 Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 45 nm of
 your 0.1° grid cell, then works out on the phone where each one is relative to your exact position,
 moves aircraft with a forecast along their path between updates (others stay where they were last
-reported), and projects them onto the screen using the camera's real focal length. Off-screen aircraft get arrows at the screen edge; pick one from
+reported), and projects them onto the screen using the camera's real focal length. On the Minimal skin, off-screen aircraft get arrows at the screen edge; pick one from
 **Nearby** and an arrow guides you to it.
 
 **Display skins** (SETUP → DISPLAY SKIN), all in any of the five colour schemes (`ui/Pfd.kt`):
