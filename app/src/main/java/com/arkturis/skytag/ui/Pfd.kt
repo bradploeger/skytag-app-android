@@ -95,13 +95,13 @@ val LocalPfd = staticCompositionLocalOf { PfdPalettes.G1000 }
 
 /** Display layouts. The colour scheme (PfdPalettes) applies to all of them. */
 enum class Skin(val id: String, val title: String, val blurb: String) {
-    PFD("pfd", "G1000 PFD", "Azimuth and elevation tapes, corner brackets, softkeys"),
-    SCOPE("scope", "Vector Scope", "Retro space-sim cockpit: radar scope at the bottom, lock markers, terminal text"),
-    MINIMAL("minimal", "Minimal", "Brackets and labels only, no tapes"),
+    SCOPE("scope", "Vector Scope", "3D scope at the bottom: elevation stalks, arc sweep, lock markers"),
+    MINIMAL("minimal", "Minimal", "Brackets, labels and a data bar, no scope"),
     ;
 
     companion object {
-        fun byId(id: String) = entries.firstOrNull { it.id == id } ?: PFD
+        /** Unknown ids, including the retired "pfd" (G1000) skin, fall back to the Vector Scope. */
+        fun byId(id: String) = entries.firstOrNull { it.id == id } ?: SCOPE
     }
 }
 

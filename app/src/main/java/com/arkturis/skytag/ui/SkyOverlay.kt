@@ -40,7 +40,7 @@ import kotlin.math.sin
 /** One aircraft as placed on screen this frame. [enu] is relative to the user, true-north frame. */
 class Projected(val ac: Aircraft, val enu: Enu, val sp: ScreenPoint)
 
-/** What the overlay last drew, shared with the tapes, the tap handler and the details window. */
+/** What the overlay last drew, shared with the scope, the tap handler and the details window. */
 class OverlayFrame {
     /** Aircraft shown on screen: in range, not below the elevation cutoff (unless selected), not your own. */
     @Volatile var items: List<Projected> = emptyList()
@@ -50,7 +50,7 @@ class OverlayFrame {
     @Volatile var aimAzDeg: Double? = null
     /** Elevation of the screen centre, degrees. */
     @Volatile var aimElDeg: Double? = null
-    /** Screen pixels per degree near the centre, so the tapes line up with the world. */
+    /** Screen pixels per degree near the centre. */
     @Volatile var pxPerDeg: Float = 0f
     /** Width of the view in pixels (for the scope's field-of-view wedge). */
     @Volatile var viewWidthPx: Float = 0f
@@ -137,7 +137,6 @@ fun SkyOverlay(
             if (s.showSunMoon) drawSkyBodies(System.currentTimeMillis(), u.lat, u.lon, u.heightM, projector, toSensor, out.pxPerDeg, colors, measurer)
         }
         when (skin) {
-            Skin.PFD -> drawBoresight(colors)
             Skin.SCOPE -> Unit  // no centre reticle on the scope skin
             Skin.MINIMAL -> drawMinimalCross(colors)
         }
@@ -291,8 +290,7 @@ private fun DrawScope.drawTarget(
     val h = (t1.size.height + t2.size.height + t3.size.height).toFloat()
     val pad = 3f * density
     val gap = 5f * density
-    // Keep tags clear of the elevation tape on the right (62 dp wide + margins).
-    val rightLimit = size.width - 76f * density
+    val rightLimit = size.width - 8f * density
     val rightSide = center.x + half + gap + w + 2 * pad <= rightLimit || center.x < size.width / 2
     val left = if (rightSide) center.x + half + gap + pad else center.x - half - gap - pad - w
     val top = (center.y - h / 2).coerceIn(pad, size.height - h - pad)
@@ -318,21 +316,6 @@ private fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, stroke
         moveTo(l + corner, b); lineTo(l, b); lineTo(l, b - corner)
     }
     drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Square))
-}
-
-/** Fixed centre symbol, like the G1000's aircraft reference: two wings and a dot. */
-private fun DrawScope.drawBoresight(c: PfdColors) {
-    val cx = size.width / 2; val cy = size.height / 2
-    val w = 3f * density
-    val shadow = Color.Black.copy(alpha = 0.5f)
-    for ((col, sw) in listOf(shadow to w + 2 * density, c.boresight to w)) {
-        drawLine(col, Offset(cx - 34 * density, cy), Offset(cx - 12 * density, cy), strokeWidth = sw)
-        drawLine(col, Offset(cx - 12 * density, cy), Offset(cx - 12 * density, cy + 7 * density), strokeWidth = sw)
-        drawLine(col, Offset(cx + 34 * density, cy), Offset(cx + 12 * density, cy), strokeWidth = sw)
-        drawLine(col, Offset(cx + 12 * density, cy), Offset(cx + 12 * density, cy + 7 * density), strokeWidth = sw)
-    }
-    drawCircle(shadow, 3.5f * density, Offset(cx, cy))
-    drawCircle(c.boresight, 2.5f * density, Offset(cx, cy))
 }
 
 private fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, c: PfdColors, tm: TextMeasurer) {

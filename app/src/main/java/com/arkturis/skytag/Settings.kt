@@ -14,7 +14,7 @@ data class Settings(
     /** Display colour scheme id, see ui.PfdPalettes. */
     val paletteId: String = "g1000",
     /** Display layout ("skin") id, see ui.Skin. */
-    val skinId: String = "pfd",
+    val skinId: String = "scope",
     /** Draw the sun and moon in the main view, so a misaligned compass is easy to spot. */
     val showSunMoon: Boolean = true,
     /** When the app opens with the sun or moon up, offer to sight it. */

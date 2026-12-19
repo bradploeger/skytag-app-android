@@ -34,8 +34,8 @@ apps since 31 Aug 2026).
 | Aircraft model + dead reckoning between updates | `data/Aircraft.kt` |
 | Geodesy (WGS84 → East-North-Up) and camera projection | `geo/Geo.kt`, `geo/Projector.kt` |
 | Colour schemes, softkeys, panel style | `ui/Pfd.kt` |
-| Overlay drawing (brackets, data tags, horizon, boresight, edge chevrons) | `ui/SkyOverlay.kt` |
-| Azimuth and elevation tapes | `ui/Tapes.kt` |
+| Overlay drawing (brackets, lock markers, data tags, horizon, edge chevrons) | `ui/SkyOverlay.kt` |
+| Vector Scope (3D fan scope) | `ui/Scope.kt` |
 | Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
 
 Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 45 nm of
@@ -45,18 +45,18 @@ reported), and projects them onto the screen using the camera's real focal lengt
 **Nearby** and an arrow guides you to it.
 
 **Display skins** (SETUP → DISPLAY SKIN), all in any of the five colour schemes (`ui/Pfd.kt`):
-- **G1000 PFD** (default): modelled on a Garmin G1000 primary flight display. A data bar across the top,
-  an azimuth tape (like the heading tape) and an elevation tape (like the altitude tape) at the view's own
-  scale, a fixed boresight, corner brackets and data tags that grow as traffic gets closer, a magenta
-  selected target with bugs on both tapes, yellow advisories and softkeys (NRST, SETUP).
-- **Vector Scope**: an original retro space-sim cockpit look (`ui/Scope.kt`). A DRADIS-style 3D scope
+- **Vector Scope** (default): an original retro space-sim cockpit look (`ui/Scope.kt`). A DRADIS-style 3D scope
   at the bottom of the screen, on a tilted ground plane. The forward 120° is a large fan: an aircraft's
   spot on the plane gives its azimuth and distance, and a stalk rising from it gives its elevation angle
   (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain dots. An arch-shaped sweep rises from
   you over a bearing and scans back and forth across the fan; the sun and moon stand on the rim
   (`docs/scope-3d-preview.png`). The scope spans the full width, with the feed status
   bottom left and the traffic count bottom right as plain text. Four-arrow lock markers in the view.
-- **Minimal**: brackets, labels and the data bar, with no tapes.
+- **Minimal**: corner brackets and data tags that grow as traffic gets closer, a small centre cross and
+  a data bar across the top, with no scope.
+
+(An earlier G1000 PFD skin with azimuth and elevation tapes was retired: the 3D scope shows the same
+information more usefully. A saved "pfd" skin opens as the Vector Scope.)
 
 On every skin the main screen has only NRST and SETUP (plus CAM while the camera is off); range and
 ground traffic are set in Setup.
@@ -80,7 +80,7 @@ one, with the body in a target circle above or below the centre, sets the scale
 compass that has drifted is obvious: if the marker isn't on the real disc, aircraft labels are off by
 the same amount. The Vector Scope marks the sun and moon on its rim at their compass direction.
 
-**Battery.** The overlay, tapes and scope redraw at most 15 times a second rather than at the
+**Battery.** The overlay and scope redraw at most 15 times a second rather than at the
 display's full rate (up to 120 Hz), and the app asks for a 60 Hz display mode. The camera preview uses
 the SurfaceView path at about 960×720 and 10-15 fps, location comes from the fused provider alone
 every 10 s, and the orientation sensor samples at 30 Hz. Setup → LOW POWER MODE (also on automatically
