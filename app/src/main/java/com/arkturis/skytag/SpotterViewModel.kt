@@ -137,7 +137,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val SAVE_DELAY_MS = 500L
-        /** 5 s: matches the relay's 5 s cache; forecast paths keep markers moving in between. */
+        /** 5 s: the forecaster budgets its own upstream requests; forecast paths keep markers moving in between. */
         const val POLL_MS = 5_000L
         const val POLL_LOW_POWER_MS = 20_000L
         const val ERROR_RETRY_MS = 15_000L
