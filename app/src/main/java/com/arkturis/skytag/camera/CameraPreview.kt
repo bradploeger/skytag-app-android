@@ -39,8 +39,6 @@ data class LensInfo(val focalMm: Float, val sensorLongMm: Float, val streamAspec
 fun CameraPreview(
     modifier: Modifier = Modifier,
     lowExposure: Boolean = false,
-    /** Lower resolution and frame rate, to save battery. */
-    lowPower: Boolean = false,
     onLens: (LensInfo?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -61,15 +59,15 @@ fun CameraPreview(
         if (!state.isExposureCompensationSupported) return@LaunchedEffect
         runCatching { cam.cameraControl.setExposureCompensationIndex(if (lowExposure) state.exposureCompensationRange.lower else 0) }
     }
-    DisposableEffect(owner, lowPower) {
+    DisposableEffect(owner) {
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
         future.addListener({
             val p = runCatching { future.get() }.getOrNull() ?: return@addListener onLens(null)
             provider = p
-            // A preview only has to look right on the phone's screen: about 1440×1080 is plenty (960×720
-            // in low power mode), at 30 fps (15 in low power mode) rather than the camera's maximum.
-            val target = if (lowPower) Size(960, 720) else Size(1440, 1080)
+            // A preview only has to look right on the phone's screen: about 960×720 at 10-15 fps is plenty
+            // (low power mode too), rather than the camera's maximum.
+            val target = Size(960, 720)
             val preview = Preview.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
@@ -79,7 +77,7 @@ fun CameraPreview(
                         )
                         .build(),
                 )
-                .setTargetFrameRate(if (lowPower) Range(10, 15) else Range(15, 30))
+                .setTargetFrameRate(Range(10, 15))
                 .build()
             preview.setSurfaceProvider(previewView.surfaceProvider)
             runCatching {

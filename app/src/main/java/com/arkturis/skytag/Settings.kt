@@ -21,7 +21,7 @@ data class Settings(
     val askSightOnLaunch: Boolean = true,
     /** Hide aircraft less than this many degrees above the horizon (0 = show all), for views blocked by buildings or trees. */
     val minElevationDeg: Float = 0f,
-    /** Low power mode: slower redraws, camera and polling. Also turns on by itself with Android's Battery Saver. */
+    /** Low power mode: slower traffic polling and location fixes. Also turns on by itself with Android's Battery Saver. */
     val lowPower: Boolean = false,
 ) {
     /** The same settings with every value forced into its allowed range (unknown ids are kept; the UI falls back). */

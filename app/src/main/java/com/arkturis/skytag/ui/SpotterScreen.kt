@@ -104,11 +104,11 @@ fun SpotterScreen(
     // Once the app is fully in the background, drop the position from memory too.
     LifecycleStartEffect(Unit) { onStopOrDispose { vm.forgetLocation() } }
 
-    // One shared frame clock for the overlay, tapes and scope, capped at 30 redraws a second (15 in low
-    // power mode). Redrawing at the display's full rate (up to 120 Hz on many phones) costs a lot of
+    // One shared frame clock for the overlay, tapes and scope, capped at 15 redraws a second (low power
+    // mode too). Redrawing at the display's full rate (up to 120 Hz on many phones) costs a lot of
     // battery for no visible gain, and keeps the display from dropping to a lower refresh rate.
     val frameTick = remember { mutableLongStateOf(0L) }
-    val frameIntervalMs = if (lowPower) 66L else 33L
+    val frameIntervalMs = 66L
     LaunchedEffect(frameIntervalMs) {
         while (true) {
             withFrameMillis { frameTick.longValue = it }
@@ -123,7 +123,7 @@ fun SpotterScreen(
     val skin = Skin.byId(vm.settings.skinId)
 
     Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF040A12))) {
-        if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null, lowPower = lowPower) { lens = it }
+        if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null) { lens = it }
 
         SkyOverlay(
             vm = vm, orientation = orientation, lens = lens, cameraOn = cameraGranted, out = frame,

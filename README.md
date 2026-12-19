@@ -38,7 +38,7 @@ apps since 31 Aug 2026).
 | Azimuth and elevation tapes | `ui/Tapes.kt` |
 | Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
 
-Every 10 seconds while the app is on screen, it asks the forecaster for aircraft within 60 nm of
+Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 60 nm of
 your 0.1° grid cell, then works out on the phone where each one is relative to your exact position,
 moves aircraft with a forecast along their path between updates (others stay where they were last
 reported), and projects them onto the screen using the camera's real focal length. Off-screen aircraft get arrows at the screen edge; pick one from
@@ -79,12 +79,11 @@ one, with the body in a target circle above or below the centre, sets the scale
 compass that has drifted is obvious: if the marker isn't on the real disc, aircraft labels are off by
 the same amount. The Vector Scope marks the sun and moon on its rim at their compass direction.
 
-**Battery.** The overlay, tapes and scope redraw at most 30 times a second rather than at the
+**Battery.** The overlay, tapes and scope redraw at most 15 times a second rather than at the
 display's full rate (up to 120 Hz), and the app asks for a 60 Hz display mode. The camera preview uses
-the SurfaceView path at about 1440×1080 and 30 fps, location comes from the fused provider alone
-every 3 s, and the orientation sensor samples at 30 Hz. Setup → LOW POWER MODE (also on automatically
-with Battery Saver) halves the redraws, drops the camera to 960×720 at 15 fps, polls every 20 s and
-takes a location every 10 s.
+the SurfaceView path at about 960×720 and 10-15 fps, location comes from the fused provider alone
+every 10 s, and the orientation sensor samples at 30 Hz. Setup → LOW POWER MODE (also on automatically
+with Battery Saver) polls every 20 s instead of 5 s and takes a location every 60 s instead of 10 s.
 
 **Traffic filters.** Setup → HIDE TRAFFIC BELOW (off, 1°, 2°, 3°, 5° or 8°) leaves off aircraft lower in
 the sky than the cutoff, such as approaches to a nearby airport hidden by buildings and trees; the
