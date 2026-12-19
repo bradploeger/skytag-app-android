@@ -52,11 +52,10 @@ reported), and projects them onto the screen using the camera's real focal lengt
 - **Vector Scope**: an original retro space-sim cockpit look (`ui/Scope.kt`). A DRADIS-style 3D scope
   at the bottom of the screen, on a tilted ground plane. The forward 120° is a large fan: an aircraft's
   spot on the plane gives its azimuth and distance, and a stalk rising from it gives its elevation angle
-  (square-root scaled, with a ladder whose minor ticks show the scale; dashed and hanging down below the
-  horizon). The other 240° is a small disc behind you with plain dots. An arch-shaped sweep rises from
+  (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain dots. An arch-shaped sweep rises from
   you over a bearing and scans back and forth across the fan; the sun and moon stand on the rim
-  (`docs/scope-3d-preview.png`). Four-arrow lock markers in the view; feed age and traffic count to the
-  left of the scope, and the locked aircraft to the right only while there is a lock.
+  (`docs/scope-3d-preview.png`). The scope spans the full width, with the feed status
+  bottom left and the traffic count bottom right as plain text. Four-arrow lock markers in the view.
 - **Minimal**: brackets, labels and the data bar, with no tapes.
 
 On every skin the main screen has only NRST and SETUP (plus CAM while the camera is off); range and

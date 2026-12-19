@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -336,26 +337,15 @@ private fun feedState(vm: SpotterViewModel, nowMs: Long, c: PfdColors): Pair<Str
 @Composable
 private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: State<Long>, nowMs: Long) {
     val c = LocalPfd.current
-    val sel = frame.items.firstOrNull { it.ac.hex == vm.selectedHex }
     val (feed, feedColor) = feedState(vm, nowMs, c)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomStart) {
-            ScopeSidePanel(c, alignEnd = false) {
-                ScopeStat("FEED", feed, feedColor, c, alignEnd = false)
-                ScopeStat("TRFC", "${frame.items.size}", c.value, c, alignEnd = false)
-            }
-        }
-        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.size(width = 200.dp, height = 170.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
-            if (sel != null) {
-                ScopeSidePanel(c, alignEnd = true) {
-                    ScopeStat("LOCK", sel.ac.label, c.selected, c, alignEnd = true)
-                }
-            }
+    // Full-width scope, with the feed status bottom left and the traffic count bottom right as plain text.
+    // (The locked aircraft is magenta on the scope, and its details window opens above.)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).aspectRatio(1.6f)) {
+        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.fillMaxSize())
+        Text(feed, style = monoText(13, feedColor), modifier = Modifier.align(Alignment.BottomStart))
+        Row(Modifier.align(Alignment.BottomEnd), verticalAlignment = Alignment.Bottom) {
+            Text("TRFC ", style = monoText(10, c.text.copy(alpha = 0.7f), bold = false))
+            Text("${frame.items.size}", style = monoText(13, c.value))
         }
     }
 }

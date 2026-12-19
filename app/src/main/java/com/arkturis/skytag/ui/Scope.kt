@@ -54,15 +54,14 @@ internal fun stalkFraction(elevationDeg: Double): Float {
 /** Half-width of the scope's forward fan, degrees either side of the view direction. */
 private const val FAN_HALF_DEG = 60.0
 /** How far the ground plane is tilted toward you: vertical squash of the range rings. */
-private const val TILT = 0.62f
+private const val TILT = 0.50f
 /** Radius of the rear disc as a fraction of the forward fan's. */
 private const val REAR_SCALE = 0.30f
 
 /**
  * DRADIS-style 3D scope. The forward 120° (60° either side of where the phone points) is a large fan on a
  * tilted ground plane: an aircraft's spot on the plane gives its azimuth and distance, and a stalk rising
- * from it gives its elevation angle (square-root scaled, with a ladder on the left; dashed and hanging
- * down below the horizon). The other 240° is a small disc behind you with plain dots, so you know what's
+ * from it gives its elevation angle (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain dots, so you know what's
  * there without it competing for space. An arch-shaped sweep rises from you over a bearing to the fan's
  * rim and scans back and forth across the fan; blips brighten as it nears them. The sun and moon stand
  * on the rim, on stalks when they're in the fan.
@@ -76,9 +75,8 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         val line = c.target
         val faint = line.copy(alpha = 0.35f)
         val w = size.width; val h = size.height
-        val ladderW = 22 * density
-        val cx = ladderW + (w - ladderW) / 2
-        val rf = ((w - ladderW) / 2 - 4 * density) / sin(Math.toRadians(FAN_HALF_DEG)).toFloat()   // fan edges reach the sides
+        val cx = w / 2
+        val rf = (w / 2 - 4 * density) / sin(Math.toRadians(FAN_HALF_DEG)).toFloat()   // fan edges reach the sides
         val rr = rf * REAR_SCALE
         val cy = h - rr * TILT - 12 * density          // you
         val stalkMax = cy - rf * TILT - 6 * density    // tallest stalk (90°)
@@ -109,20 +107,6 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         drawPath(arc(rr * 0.5f, FAN_HALF_DEG, 360 - FAN_HALF_DEG), faint, style = Stroke(1f * density, pathEffect = dash))
         drawPath(fan, line, style = Stroke(1.5f * density))
         drawPath(arc(rr, FAN_HALF_DEG, 360 - FAN_HALF_DEG), line, style = Stroke(1.5f * density))
-
-        // Elevation ladder: 10°, 30°, 60° labelled; minor ticks every 5° to 30° and every 10° above.
-        val lx = ladderW - 4 * density
-        drawLine(faint, Offset(lx, cy), Offset(lx, cy - stalkMax), strokeWidth = 1f * density)
-        for (e in listOf(5.0, 15.0, 20.0, 25.0, 40.0, 50.0, 70.0, 80.0, 90.0)) {
-            val y = cy - stalkFraction(e) * stalkMax
-            drawLine(faint, Offset(lx - 2 * density, y), Offset(lx, y), strokeWidth = 1f * density)
-        }
-        for (e in listOf(10.0, 30.0, 60.0)) {
-            val y = cy - stalkFraction(e) * stalkMax
-            drawLine(line.copy(alpha = 0.6f), Offset(lx - 4 * density, y), Offset(lx, y), strokeWidth = 1f * density)
-            val t = tm.measure("${e.toInt()}", monoText(8, line.copy(alpha = 0.7f), bold = false))
-            drawText(t, topLeft = Offset(lx - 5 * density - t.size.width, y - t.size.height / 2))
-        }
 
         val aim = frame.aimAzDeg
         if (aim == null || frame.pxPerDeg <= 0f) {
@@ -209,8 +193,6 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         }
 
         drawCircle(c.boresight, 2.5f * density, Offset(cx, cy))  // you
-        val t = tm.measure("${rangeNm.roundToInt()}NM", monoText(10, line))
-        drawText(t, topLeft = Offset(w - t.size.width, h - t.size.height))
     }
 }
 
