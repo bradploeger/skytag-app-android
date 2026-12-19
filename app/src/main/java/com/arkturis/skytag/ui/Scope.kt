@@ -42,9 +42,21 @@ private const val SWEEP_PERIOD_MS = 4_000L
 private fun wrap180(d: Double) = ((d % 360) + 540) % 360 - 180
 
 /**
- * Round proximity scope, seen from above with the view direction at the top. Rings at a third and two
- * thirds of the range, a wedge showing the camera's field of view, and a blip per aircraft: filled when
- * above the horizon, hollow when below. The selected aircraft gets a ring.
+ * Stalk height for an elevation angle, as a fraction of the tallest stalk: square-root scaled so the low
+ * angles where most traffic sits (2°–15°) stay easy to tell apart. Negative below the horizon.
+ */
+internal fun stalkFraction(elevationDeg: Double): Float {
+    val f = kotlin.math.sqrt((kotlin.math.abs(elevationDeg) / 90.0).coerceAtMost(1.0)).toFloat()
+    return if (elevationDeg < 0) -f else f
+}
+
+/**
+ * 3D proximity scope, seen from behind and above the user with the view direction straight ahead (top).
+ * The range rings lie on a tilted ground plane, so each aircraft's spot on the plane gives its azimuth
+ * and distance, and a stalk rising from that spot gives its elevation angle (dashed and hanging down for
+ * aircraft below the horizon). A ladder on the left marks the stalk heights for 10°, 30° and 60°. The
+ * sweep line turns on the plane; blips brighten as it passes. The sun and moon stand on the rim on stalks
+ * of their own.
  */
 @Composable
 fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?, rangeNm: Float, colors: PfdColors, modifier: Modifier = Modifier) {
@@ -52,90 +64,110 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
     Canvas(modifier) {
         if (frameTick.value < 0L) return@Canvas
         val c = colors
-        val cx = size.width / 2; val cy = size.height / 2
-        val r = min(cx, cy) - 2 * density
         val line = c.target
-        drawCircle(Color.Black.copy(alpha = 0.6f), r, Offset(cx, cy))
-        drawCircle(line, r, Offset(cx, cy), style = Stroke(1.5f * density))
         val faint = line.copy(alpha = 0.35f)
-        for (f in listOf(1f / 3, 2f / 3)) drawCircle(faint, r * f, Offset(cx, cy), style = Stroke(1f * density))
-        drawLine(faint, Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = 1f * density)
-        drawLine(faint, Offset(cx, cy - r), Offset(cx, cy + r), strokeWidth = 1f * density)
-        // tick marks every 30 degrees around the rim
-        for (k in 0 until 12) {
-            val a = Math.toRadians(k * 30.0)
-            val o = Offset(cx + (r * sin(a)).toFloat(), cy - (r * cos(a)).toFloat())
-            val i = Offset(cx + ((r - 6 * density) * sin(a)).toFloat(), cy - ((r - 6 * density) * cos(a)).toFloat())
-            drawLine(line, i, o, strokeWidth = 1.5f * density)
+        val w = size.width; val h = size.height
+        // Ground plane: an ellipse low in the box, leaving headroom above for stalks.
+        val ladderW = 22 * density
+        val cx = ladderW + (w - ladderW) / 2
+        val rx = (w - ladderW) / 2 - 3 * density
+        val ry = rx * 0.36f
+        val cy = h - ry - 14 * density
+        val stalkMax = cy - ry - 4 * density   // tallest stalk (90°) reaches near the top of the box
+        // Point on the plane for a relative bearing (radians, 0 = straight ahead) and fraction of range.
+        fun plane(rel: Double, d: Double) = Offset(cx + (d * sin(rel)).toFloat() * rx, cy - (d * cos(rel)).toFloat() * ry)
+
+        // Plane fill and rings
+        drawOval(Color.Black.copy(alpha = 0.55f), Offset(cx - rx, cy - ry), Size(2 * rx, 2 * ry))
+        for (k in listOf(1f / 3, 2f / 3)) {
+            drawOval(faint, Offset(cx - rx * k, cy - ry * k), Size(2 * rx * k, 2 * ry * k), style = Stroke(1f * density))
         }
+        drawOval(line, Offset(cx - rx, cy - ry), Size(2 * rx, 2 * ry), style = Stroke(1.5f * density))
+        drawLine(faint, Offset(cx - rx, cy), Offset(cx + rx, cy), strokeWidth = 1f * density)
+        drawLine(faint, Offset(cx, cy - ry), Offset(cx, cy + ry), strokeWidth = 1f * density)
+
+        // Elevation ladder: stalk heights for 10°, 30°, 60°.
+        val lx = ladderW - 4 * density
+        drawLine(faint, Offset(lx, cy), Offset(lx, cy - stalkMax), strokeWidth = 1f * density)
+        for (e in listOf(10.0, 30.0, 60.0)) {
+            val y = cy - stalkFraction(e) * stalkMax
+            drawLine(line.copy(alpha = 0.6f), Offset(lx - 4 * density, y), Offset(lx, y), strokeWidth = 1f * density)
+            val t = tm.measure("${e.toInt()}", monoText(8, line.copy(alpha = 0.7f), bold = false))
+            drawText(t, topLeft = Offset(lx - 5 * density - t.size.width, y - t.size.height / 2))
+        }
+
         val aim = frame.aimAzDeg
         if (aim == null || frame.pxPerDeg <= 0f) {
             val t = tm.measure("NO ATT", monoText(11, c.advisory))
             drawText(t, topLeft = Offset(cx - t.size.width / 2, cy - t.size.height / 2))
             return@Canvas
         }
-        // field-of-view wedge
-        val halfFov = (frame.viewWidthPx / frame.pxPerDeg / 2).coerceIn(5f, 80f)
+        // Field-of-view wedge on the plane.
+        val halfFov = (frame.viewWidthPx / frame.pxPerDeg / 2).coerceIn(5f, 80f).toDouble()
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4 * density, 4 * density))
         for (sgn in listOf(-1, 1)) {
-            val a = Math.toRadians(sgn * halfFov.toDouble())
-            drawLine(
-                line.copy(alpha = 0.6f), Offset(cx, cy), Offset(cx + (r * sin(a)).toFloat(), cy - (r * cos(a)).toFloat()),
-                strokeWidth = 1f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * density, 4 * density)),
-            )
+            drawLine(line.copy(alpha = 0.6f), Offset(cx, cy), plane(Math.toRadians(sgn * halfFov), 1.0), strokeWidth = 1f * density, pathEffect = dash)
         }
-        // Rotating sweep with a fading trail. Blips light up as the sweep passes and dim until the next pass,
-        // like phosphor on an old radar screen (positions themselves stay live).
-        val sweepDeg = ((frameTick.value % SWEEP_PERIOD_MS) * 360.0 / SWEEP_PERIOD_MS).toFloat()
-        rotate(sweepDeg - 90f, Offset(cx, cy)) {
-            // sweepGradient starts at 3 o'clock and runs clockwise; the trail sits behind (anticlockwise of) the line.
-            drawCircle(
-                Brush.sweepGradient(
-                    0f to Color.Transparent, 0.75f to Color.Transparent, 1f to line.copy(alpha = 0.35f),
-                    center = Offset(cx, cy),
-                ),
-                r - 1 * density, Offset(cx, cy),
-            )
-            drawLine(line, Offset(cx, cy), Offset(cx + r, cy), strokeWidth = 2f * density)
+
+        // Sweep on the plane, with a fading trail.
+        val sweepDeg = ((frameTick.value % SWEEP_PERIOD_MS) * 360.0 / SWEEP_PERIOD_MS)
+        for (k in 0 until 30) {
+            val p = Path().apply {
+                moveTo(cx, cy)
+                val a = plane(Math.toRadians(sweepDeg - (k + 1) * 3), 0.99); lineTo(a.x, a.y)
+                val b = plane(Math.toRadians(sweepDeg - k * 3), 0.99); lineTo(b.x, b.y)
+                close()
+            }
+            drawPath(p, line.copy(alpha = 0.3f * (1 - k / 30f)))
         }
+        drawLine(line, Offset(cx, cy), plane(Math.toRadians(sweepDeg), 1.0), strokeWidth = 2f * density)
+
+        // Aircraft, back to front so nearer stalks draw over farther ones.
         val rangeM = rangeNm * NM_TO_M
-        for (p in frame.items) {
+        val placed = frame.items.map { p ->
             val relDeg = wrap180(p.enu.bearingDeg - aim)
-            val since = (((sweepDeg - relDeg) % 360) + 360) % 360   // degrees since the sweep last passed it
+            Triple(p, relDeg, plane(Math.toRadians(relDeg), (p.enu.groundDistM / rangeM).coerceAtMost(1.0)))
+        }.sortedBy { it.third.y }
+        for ((p, relDeg, base) in placed) {
+            val since = (((sweepDeg - relDeg) % 360) + 360) % 360
             val glow = (1.0 - since / 360.0 * 0.7).toFloat()
-            val rel = Math.toRadians(relDeg)
-            val d = (p.enu.groundDistM / rangeM).coerceAtMost(1.0) * (r - 4 * density)
-            val pos = Offset(cx + (d * sin(rel)).toFloat(), cy - (d * cos(rel)).toFloat())
             val sel = p.ac.hex == selectedHex
             val col = trafficColor(p.ac, sel, c).let { if (sel) it else it.copy(alpha = it.alpha * glow) }
+            val top = Offset(base.x, base.y - stalkFraction(p.enu.elevationDeg) * stalkMax)
+            val below = p.enu.elevationDeg < 0
+            drawCircle(col.copy(alpha = col.alpha * 0.8f), 1.6f * density, base)   // footprint on the plane
+            drawLine(col.copy(alpha = col.alpha * 0.8f), base, top, strokeWidth = (if (sel) 1.6f else 1.1f) * density,
+                pathEffect = if (below) dash else null)
             val s = (if (sel) 4f else 3f) * density
-            if (p.enu.elevationDeg >= 0) drawRect(col, Offset(pos.x - s, pos.y - s), Size(2 * s, 2 * s))
-            else drawRect(col, Offset(pos.x - s, pos.y - s), Size(2 * s, 2 * s), style = Stroke(1.5f * density))
-            if (sel) drawCircle(col, s + 5 * density, pos, style = Stroke(1.5f * density))
+            if (below) drawRect(col, Offset(top.x - s, top.y - s), Size(2 * s, 2 * s), style = Stroke(1.5f * density))
+            else drawRect(col, Offset(top.x - s, top.y - s), Size(2 * s, 2 * s))
+            if (sel) drawCircle(col, s + 5 * density, top, style = Stroke(1.5f * density))
         }
-        // Sun and moon on the rim at their compass direction (they're too far away for any range ring).
-        val rimR = r - 9 * density
-        fun rimPos(azDeg: Double): Offset {
-            val a = Math.toRadians(wrap180(azDeg - aim))
-            return Offset(cx + (rimR * sin(a)).toFloat(), cy - (rimR * cos(a)).toFloat())
+
+        // Sun and moon on the rim, on stalks at their elevation.
+        val sunAt = frame.bodies.firstOrNull { it.body == Astro.Body.SUN }?.let {
+            val b = plane(Math.toRadians(wrap180(it.azimuthDeg - aim)), 1.0)
+            Offset(b.x, b.y - stalkFraction(it.elevationDeg) * stalkMax)
         }
-        val sunAt = frame.bodies.firstOrNull { it.body == Astro.Body.SUN }?.let { rimPos(it.azimuthDeg) }
         for (b in frame.bodies) {
-            val at = rimPos(b.azimuthDeg)
+            val base = plane(Math.toRadians(wrap180(b.azimuthDeg - aim)), 1.0)
+            val top = Offset(base.x, base.y - stalkFraction(b.elevationDeg) * stalkMax)
+            val col = if (b.body == Astro.Body.SUN) c.advisory else c.text
+            drawLine(col.copy(alpha = 0.5f), base, top, strokeWidth = 1f * density, pathEffect = dash)
             val br = 4f * density
-            drawCircle(Color.Black.copy(alpha = 0.6f), br + 2 * density, at)
-            if (b.body == Astro.Body.SUN) {
-                drawCircle(c.advisory, br, at)
-            } else {
-                // Lit side toward the sun's mark on the rim when it's up; otherwise the usual waxing/waning side.
-                val limb = sunAt?.let { atan2(it.y - at.y, it.x - at.x) } ?: if (b.waxing) 0f else Math.PI.toFloat()
-                drawPhase(at, br, b.illuminated, limb, c.text)
+            drawCircle(Color.Black.copy(alpha = 0.6f), br + 2 * density, top)
+            if (b.body == Astro.Body.SUN) drawCircle(c.advisory, br, top)
+            else {
+                val limb = sunAt?.let { atan2(it.y - top.y, it.x - top.x) } ?: if (b.waxing) 0f else Math.PI.toFloat()
+                drawPhase(top, br, b.illuminated, limb, c.text)
             }
         }
+
         drawCircle(c.boresight, 2.5f * density, Offset(cx, cy))  // you
         val t = tm.measure("${rangeNm.roundToInt()}NM", monoText(10, line))
-        drawText(t, topLeft = Offset(size.width - t.size.width, size.height - t.size.height))
-        val h = tm.measure("${((aim.roundToInt() % 360) + 360) % 360}".padStart(3, '0'), monoText(11, c.value))
-        drawText(h, topLeft = Offset(cx - h.size.width / 2, 0f))
+        drawText(t, topLeft = Offset(w - t.size.width, h - t.size.height))
+        val hd = tm.measure("${((aim.roundToInt() % 360) + 360) % 360}".padStart(3, '0'), monoText(11, c.value))
+        drawText(hd, topLeft = Offset(cx - hd.size.width / 2, 0f))
     }
 }
 
