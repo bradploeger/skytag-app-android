@@ -86,9 +86,14 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         drawLine(faint, Offset(cx - rx, cy), Offset(cx + rx, cy), strokeWidth = 1f * density)
         drawLine(faint, Offset(cx, cy - ry), Offset(cx, cy + ry), strokeWidth = 1f * density)
 
-        // Elevation ladder: stalk heights for 10°, 30°, 60°.
+        // Elevation ladder: stalk heights for 10°, 30°, 60°, with minor ticks every 5° to 30° and every 10°
+        // above, whose crowding toward the top shows the scale isn't linear.
         val lx = ladderW - 4 * density
         drawLine(faint, Offset(lx, cy), Offset(lx, cy - stalkMax), strokeWidth = 1f * density)
+        for (e in listOf(5.0, 15.0, 20.0, 25.0, 40.0, 50.0, 70.0, 80.0, 90.0)) {
+            val y = cy - stalkFraction(e) * stalkMax
+            drawLine(faint, Offset(lx - 2 * density, y), Offset(lx, y), strokeWidth = 1f * density)
+        }
         for (e in listOf(10.0, 30.0, 60.0)) {
             val y = cy - stalkFraction(e) * stalkMax
             drawLine(line.copy(alpha = 0.6f), Offset(lx - 4 * density, y), Offset(lx, y), strokeWidth = 1f * density)
