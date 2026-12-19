@@ -211,8 +211,6 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         drawCircle(c.boresight, 2.5f * density, Offset(cx, cy))  // you
         val t = tm.measure("${rangeNm.roundToInt()}NM", monoText(10, line))
         drawText(t, topLeft = Offset(w - t.size.width, h - t.size.height))
-        val hd = tm.measure("${((aim.roundToInt() % 360) + 360) % 360}".padStart(3, '0'), monoText(11, c.value))
-        drawText(hd, topLeft = Offset(cx - hd.size.width / 2, 0f))
     }
 }
 
