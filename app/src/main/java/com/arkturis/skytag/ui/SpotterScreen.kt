@@ -105,7 +105,7 @@ fun SpotterScreen(
     // Once the app is fully in the background, drop the position from memory too.
     LifecycleStartEffect(Unit) { onStopOrDispose { vm.forgetLocation() } }
 
-    // One shared frame clock for the overlay, tapes and scope, capped at 15 redraws a second (low power
+    // One shared frame clock for the overlay and scope, capped at 15 redraws a second (low power
     // mode too). Redrawing at the display's full rate (up to 120 Hz on many phones) costs a lot of
     // battery for no visible gain, and keeps the display from dropping to a lower refresh rate.
     val frameTick = remember { mutableLongStateOf(0L) }
@@ -147,25 +147,11 @@ fun SpotterScreen(
         )
 
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-            val tapeHeight = (maxHeight * 0.46f).coerceIn(180.dp, 420.dp)
-            if (skin == Skin.PFD) {
-                ElevationTape(
-                    frame, frameTick, vm.selectedHex, c,
-                    Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(width = 62.dp, height = tapeHeight),
-                )
-            }
-            // Room kept clear on the right for the elevation tape (PFD skin only).
-            val rightGutter = if (skin == Skin.PFD) 70.dp else 6.dp
+            val rightGutter = 6.dp
 
             Column(Modifier.fillMaxSize()) {
                 // The scope skin shows its traffic, range, lock and quality data beside the scope at the bottom.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
-                if (skin == Skin.PFD) {
-                    AzimuthTape(
-                        frame, frameTick, vm.selectedHex, c,
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(54.dp),
-                    )
-                }
                 if (skin == Skin.SCOPE) Spacer(Modifier.height(4.dp))
                 Advisories(
                     vm, orientation, preciseLocation, cameraGranted,
