@@ -178,10 +178,13 @@ fun SkyOverlay(
         // Selected target last, on top of everything.
         onScreen.firstOrNull { it.ac.hex == selected }?.let { drawSkinTarget(skin, it, true, true, rangeM, colors, measurer) }
 
-        val offScreen = items.filter { !it.sp.onScreen }
-        val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
-            offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
-        for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
+        // Edge carets for off-screen traffic on the Minimal skin only; the Vector Scope already shows it.
+        if (skin == Skin.MINIMAL) {
+            val offScreen = items.filter { !it.sp.onScreen }
+            val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
+                offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
+            for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
+        }
 
         if (sighting != null) {
             val body = Astro.sight(sighting.body, now, u.lat, u.lon, u.heightM)
@@ -307,7 +310,7 @@ private fun DrawScope.drawTarget(
     drawText(t3, topLeft = Offset(left, top + t1.size.height + t2.size.height))
 }
 
-private fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, stroke: Float, color: Color) {
+internal fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, stroke: Float, color: Color) {
     val l = c.x - half; val r = c.x + half; val t = c.y - half; val b = c.y + half
     val path = Path().apply {
         moveTo(l, t + corner); lineTo(l, t); lineTo(l + corner, t)

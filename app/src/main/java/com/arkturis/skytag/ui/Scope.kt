@@ -218,27 +218,29 @@ fun ScopeSidePanel(colors: PfdColors, alignEnd: Boolean, modifier: Modifier = Mo
     ) { content() }
 }
 
-/** Lock marker: four small inward-pointing triangles around the target, sized by distance. */
+/**
+ * Lock marker: square corner brackets around the target, sized by distance. A box tolerates the
+ * small lag while the heading catches up in a turn better than pointers aimed at a single spot.
+ */
 fun DrawScope.drawScopeTarget(p: Projected, selected: Boolean, withLabel: Boolean, near: Float, c: PfdColors, tm: TextMeasurer) {
     val center = Offset(p.sp.x, p.sp.y)
     val half = (10f + 22f * near) * density
-    val t = (3f + 3f * near + if (selected) 1.5f else 0f) * density
+    val corner = half * 0.45f
+    val stroke = (1.6f + 1.4f * near + if (selected) 1f else 0f) * density
     val below = p.enu.elevationDeg < 0
     val col = trafficColor(p.ac, selected, c).copy(alpha = if (below) 0.5f else 1f)
-    for ((dx, dy) in listOf(0f to -1f, 1f to 0f, 0f to 1f, -1f to 0f)) {
-        val tip = Offset(center.x + dx * half * 0.55f, center.y + dy * half * 0.55f)
-        val base = Offset(center.x + dx * half, center.y + dy * half)
-        val nx = -dy; val ny = dx
-        val path = Path().apply {
-            moveTo(tip.x, tip.y)
-            lineTo(base.x + nx * t, base.y + ny * t)
-            lineTo(base.x - nx * t, base.y - ny * t)
-            close()
-        }
-        drawPath(path, Color.Black.copy(alpha = 0.4f), style = Stroke(3f * density))
-        drawPath(path, col)
+    drawBrackets(center, half, corner, stroke + 2f * density, Color.Black.copy(alpha = 0.4f))
+    drawBrackets(center, half, corner, stroke, col)
+    if (selected) {
+        val d = 3.5f * density
+        drawPath(
+            Path().apply {
+                moveTo(center.x, center.y - d); lineTo(center.x + d, center.y)
+                lineTo(center.x, center.y + d); lineTo(center.x - d, center.y); close()
+            },
+            col,
+        )
     }
-    if (selected) drawCircle(col, half + 6 * density, center, style = Stroke(1.2f * density, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * density, 5 * density))))
     if (!withLabel) return
     val size1 = 10 + (4 * near).roundToInt()
     val l1 = tm.measure(p.ac.label, monoText(size1, col))
