@@ -48,7 +48,7 @@ reported), and projects them onto the screen using the camera's real focal lengt
 - **Vector Scope** (default): an original retro space-sim cockpit look (`ui/Scope.kt`). A DRADIS-style 3D scope
   at the bottom of the screen, on a tilted ground plane. The forward 120° is a large fan: an aircraft's
   spot on the plane gives its azimuth and distance, and a stalk rising from it gives its elevation angle
-  (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain dots. An arch-shaped sweep rises from
+  (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain marks. Contacts are squares that grow as traffic gets closer. An arch-shaped sweep rises from
   you over a bearing and scans back and forth across the fan; the sun and moon stand on the rim
   (`docs/scope-3d-preview.png`). The scope spans the full width, with the feed status
   bottom left and the traffic count bottom right as plain text. Four-arrow lock markers in the view.

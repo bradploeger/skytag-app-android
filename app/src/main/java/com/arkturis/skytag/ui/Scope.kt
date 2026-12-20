@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
@@ -61,7 +63,7 @@ private const val REAR_SCALE = 0.30f
 /**
  * DRADIS-style 3D scope. The forward 120° (60° either side of where the phone points) is a large fan on a
  * tilted ground plane: an aircraft's spot on the plane gives its azimuth and distance, and a stalk rising
- * from it gives its elevation angle (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain dots, so you know what's
+ * from it gives its elevation angle (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain marks, so you know what's
  * there without it competing for space. An arch-shaped sweep rises from you over a bearing to the fan's
  * rim and scans back and forth across the fan; blips brighten as it nears them. The sun and moon stand
  * on the rim, on stalks when they're in the fan.
@@ -142,15 +144,16 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         drawPath(arch(sweepAz), line, style = Stroke(1.8f * density))
 
         val rangeM = rangeNm * NM_TO_M
-        // Behind you: plain dots on the small disc.
+        // Behind you: plain squares on the small disc.
         for (p in frame.items) {
             val rel = wrap180(p.enu.bearingDeg - aim)
             if (inFan(rel)) continue
             val at = plane(rel, (p.enu.groundDistM / rangeM).coerceAtMost(1.0))
             val sel = p.ac.hex == selectedHex
             val col = trafficColor(p.ac, sel, c)
-            drawCircle(col.copy(alpha = col.alpha * 0.85f), (if (sel) 3f else 2.5f) * density, at)
-            if (sel) drawCircle(col, 7f * density, at, style = Stroke(1.5f * density))
+            val h = (1.6f + 1.4f * nearness(p.enu.groundDistM, rangeM) + if (sel) 0.6f else 0f) * density
+            drawBox(col.copy(alpha = col.alpha * 0.85f), at, h)
+            if (sel) drawBox(col, at, h + 4 * density, Stroke(1.5f * density))
         }
         // In the fan: stalks, back to front so nearer ones draw over farther ones.
         val placed = frame.items.mapNotNull { p ->
@@ -163,12 +166,13 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
             val col = trafficColor(p.ac, sel, c).let { if (sel) it else it.copy(alpha = it.alpha * glow) }
             val top = Offset(base.x, base.y - stalkFraction(p.enu.elevationDeg) * stalkMax)
             val below = p.enu.elevationDeg < 0
-            drawCircle(col.copy(alpha = col.alpha * 0.8f), 1.6f * density, base)   // footprint on the plane
+            drawBox(col.copy(alpha = col.alpha * 0.8f), base, 1.4f * density)   // footprint on the plane
             drawLine(col.copy(alpha = col.alpha * 0.8f), base, top, strokeWidth = (if (sel) 1.6f else 1.1f) * density,
                 pathEffect = if (below) dash else null)
-            val s = (if (sel) 4f else 3.2f) * density
-            if (below) drawCircle(col, s, top, style = Stroke(1.5f * density)) else drawCircle(col, s, top)
-            if (sel) drawCircle(col, s + 5 * density, top, style = Stroke(1.5f * density))
+            // Half-size 2.2 dp far → 5.2 dp close.
+            val s = (2.2f + 3.0f * nearness(p.enu.groundDistM, rangeM) + if (sel) 0.8f else 0f) * density
+            if (below) drawBox(col, top, s, Stroke(1.5f * density)) else drawBox(col, top, s)
+            if (sel) drawBox(col, top, s + 4 * density, Stroke(1.5f * density))
         }
 
         // Sun and moon on the rim: on stalks in the fan, plain marks behind you.
@@ -217,6 +221,10 @@ fun ScopeSidePanel(colors: PfdColors, alignEnd: Boolean, modifier: Modifier = Mo
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) { content() }
 }
+
+/** A scope contact: a square centred on [c] with half-size [h], like the lock brackets in the camera view. */
+private fun DrawScope.drawBox(color: Color, c: Offset, h: Float, style: DrawStyle = Fill) =
+    drawRect(color, Offset(c.x - h, c.y - h), Size(2 * h, 2 * h), style = style)
 
 /**
  * Lock marker: square corner brackets around the target, sized by distance. A box tolerates the
