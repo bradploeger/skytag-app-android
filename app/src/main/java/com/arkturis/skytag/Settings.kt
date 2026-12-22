@@ -23,6 +23,8 @@ data class Settings(
     val minElevationDeg: Float = 0f,
     /** Low power mode: slower traffic polling and location fixes. Also turns on by itself with Android's Battery Saver. */
     val lowPower: Boolean = false,
+    /** The user has agreed to the 3D view loading maps from other organizations' servers. */
+    val allow3d: Boolean = false,
 ) {
     /** The same settings with every value forced into its allowed range (unknown ids are kept; the UI falls back). */
     fun sanitized(): Settings = copy(
@@ -39,6 +41,7 @@ data class Settings(
         K_RANGE to rangeNm, K_SCALE to scale, K_OFFSET to headingOffsetDeg,
         K_GROUND to showGround, K_PALETTE to paletteId, K_SKIN to skinId, K_SUN_MOON to showSunMoon,
         K_ASK_SIGHT to askSightOnLaunch, K_MIN_EL to minElevationDeg, K_LOW_POWER to lowPower,
+        K_ALLOW_3D to allow3d,
     )
 
     companion object {
@@ -52,6 +55,7 @@ data class Settings(
         const val K_ASK_SIGHT = "ask_sight_on_launch"
         const val K_MIN_EL = "min_elevation_deg"
         const val K_LOW_POWER = "low_power"
+        const val K_ALLOW_3D = "allow_3d"
 
         /** Rebuilds settings from stored values; anything missing or of the wrong type gets its default. */
         fun fromMap(m: Map<String, Any?>): Settings {
@@ -67,6 +71,7 @@ data class Settings(
                 askSightOnLaunch = (m[K_ASK_SIGHT] as? Boolean) ?: d.askSightOnLaunch,
                 minElevationDeg = (m[K_MIN_EL] as? Float) ?: d.minElevationDeg,
                 lowPower = (m[K_LOW_POWER] as? Boolean) ?: d.lowPower,
+                allow3d = (m[K_ALLOW_3D] as? Boolean) ?: d.allow3d,
             ).sanitized()
         }
     }

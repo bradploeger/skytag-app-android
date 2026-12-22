@@ -1,0 +1,119 @@
+package com.arkturis.skytag.view3d
+
+import com.arkturis.skytag.privacy.CoarseCell
+import org.json.JSONObject
+
+/**
+ * What SkyTag and the bundled Airspace 3D page (assets/airspace) say to each other. Commands are JavaScript calls on
+ * `window.airspace`; events come back as JSON text. No Android code here, so it can be unit tested.
+ * The page's side is described in bradploeger.github.io, tools/airspace/app/README.md.
+ */
+object AirspaceBridge {
+    /** Reserved by Google for apps' own files, so it never resolves on the internet. */
+    const val APP_HOST = "appassets.androidplatform.net"
+    const val RADIUS_NM = 60
+
+    /**
+     * The only servers the 3D view may contact. Everything else is refused, including the page's own traffic,
+     * weather and airport lookups, which SkyTag doesn't use.
+     */
+    val ALLOWED_HOSTS = setOf(
+        "services6.arcgis.com",       // FAA airspace and airports
+        "tiles.arcgis.com",           // FAA charts
+        "basemap.nationalmap.gov",    // USGS satellite imagery
+        "s3.amazonaws.com",           // terrain heights
+        "tfr.arkturis.com",           // flight restrictions (nationwide list, no location sent)
+        "raw.githubusercontent.com",  // fallback copy of the same list
+    )
+
+    /** The page, opened on the user's 0.1-degree cell. Takes a [CoarseCell], so a precise position can't be passed. */
+    fun startUrl(cell: CoarseCell) = "https://$APP_HOST/index.html#${cell.latText},${cell.lonText}/$RADIUS_NM"
+
+    fun goTo(cell: CoarseCell) = "airspace.goTo({lat:${cell.latText},lon:${cell.lonText}});"
+
+    fun setTraffic(body: String) = "airspace.setTraffic(${JSONObject.quote(body)});"
+
+    /** Selects an aircraft and aims the camera at it. [body] is the feed, to tell whether it lists the address with a "~". */
+    fun select(hex: String?, body: String?, look: Boolean): String {
+        val h = hex?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{1,8}")) } ?: return "airspace.select(null);"
+        val id = if (body?.contains("\"~$h\"", ignoreCase = true) == true) "~$h" else h
+        return "airspace.select({hex:\"$id\",look:$look});"
+    }
+
+    fun setInsets(topDp: Int, bottomDp: Int) = "airspace.setInsets({top:$topDp,bottom:$bottomDp});"
+
+    fun view(v: View3d) = "airspace.view(\"${v.id}\");"
+
+    fun map(m: Map3d) = "airspace.set({map:\"${m.id}\"});"
+
+    fun maxFps(fps: Int) = "airspace.set({maxFps:$fps});"
+
+    /** The area stays on the user's cell: dragging moves the camera but never loads another place. */
+    fun options(showGround: Boolean, map: Map3d, fps: Int) =
+        "airspace.set({recenterOnDrag:false,groundTraffic:$showGround,map:\"${map.id}\",maxFps:$fps});"
+
+    /** File in assets/ for a request to [APP_HOST], or null if it isn't one of the page's files. */
+    fun assetPath(urlPath: String?): String? {
+        val p = urlPath.orEmpty().trimStart('/')
+        if (p.isEmpty() || p.contains("..") || !p.matches(Regex("[A-Za-z0-9._/-]+"))) return null
+        return "airspace/$p"
+    }
+
+    fun mimeType(path: String) = when (path.substringAfterLast('.')) {
+        "html" -> "text/html"
+        "js" -> "text/javascript"
+        "json" -> "application/json"
+        "woff2" -> "font/woff2"
+        else -> "text/plain"
+    }
+
+    sealed interface Event {
+        data object Ready : Event
+        /** The area has been rebuilt; traffic and the selection need sending again. */
+        data object Area : Event
+        data class Status(val text: String?, val error: Boolean) : Event
+        data class Selected(val item: Item?) : Event
+    }
+
+    /** Something tapped in the 3D view. [hex] is set for aircraft. */
+    data class Item(val hex: String?, val title: String, val lines: List<String>)
+
+    fun parseEvent(json: String): Event? {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        return when (o.optString("type")) {
+            "ready" -> Event.Ready
+            "area" -> Event.Area
+            "status" -> Event.Status(o.text("text"), o.optBoolean("error"))
+            "selection" -> Event.Selected(o.optJSONObject("selection")?.let(::item))
+            else -> null
+        }
+    }
+
+    private fun item(s: JSONObject): Item? = when (s.optString("kind")) {
+        "aircraft" -> s.text("hex")?.removePrefix("~")?.let { hex ->
+            Item(
+                hex, s.text("flight") ?: s.text("callsign") ?: s.text("registration") ?: hex.uppercase(),
+                listOfNotNull(s.text("typeName"), if (s.optBoolean("onGround")) "On the ground" else s.feet("altitudeFt")),
+            )
+        }
+        "airspace" -> Item(
+            null, s.text("name") ?: "Airspace",
+            listOfNotNull(
+                s.text("detail"), s.text("floor")?.let { "Floor: $it" }, s.text("ceiling")?.let { "Ceiling: $it" },
+                s.text("tfr")?.let { "TFR $it, " + if (s.optBoolean("inEffect")) "in effect" else "not yet in effect" },
+            ),
+        )
+        "airport" -> Item(
+            null, listOfNotNull(s.text("id"), s.text("name")).joinToString("  ").ifEmpty { "Airport" },
+            listOfNotNull(s.text("city"), s.feet("elevationFt")?.let { "Elevation $it" }),
+        )
+        else -> null
+    }
+
+    private fun JSONObject.text(k: String) = if (isNull(k)) null else optString(k).trim().takeIf { it.isNotEmpty() }
+    private fun JSONObject.feet(k: String) = optDouble(k, Double.NaN).takeIf { it.isFinite() }?.let { "%,d ft".format(java.util.Locale.US, Math.round(it)) }
+}
+
+enum class View3d(val id: String, val label: String) { OVERVIEW("overview", "WIDE"), TOP("top", "TOP"), SIDE("side", "SIDE") }
+
+enum class Map3d(val id: String, val label: String) { CHART("sec", "CHART"), SATELLITE("sat", "SAT"), NONE("none", "OFF") }

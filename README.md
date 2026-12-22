@@ -36,6 +36,7 @@ apps since 31 Aug 2026).
 | Colour schemes, softkeys, panel style | `ui/Pfd.kt` |
 | Overlay drawing (brackets, lock markers, data tags, horizon, edge chevrons) | `ui/SkyOverlay.kt` |
 | Vector Scope (3D fan scope) | `ui/Scope.kt` |
+| 3D view: screen, web view, and messages to the page | `ui/Airspace3dScreen.kt`, `view3d/AirspaceWeb.kt`, `view3d/AirspaceBridge.kt` |
 | Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
 
 Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 45 nm of
@@ -68,6 +69,16 @@ ground traffic are set in Setup.
 <img src="docs/ui-preview.png" width="300" alt="Design preview of the SkyTag display">
 
 *Design preview (drawn from the same layout values; not a device screenshot).*
+
+**3D view.** Tap an aircraft, then VIEW IN 3D, to see it among the traffic, FAA airspace, charts and terrain
+around you. This is [Airspace 3D](https://bradploeger.com/tools/airspace/) in its app mode, bundled in
+`app/src/main/assets/airspace/` and shown in a web view; SkyTag draws the controls and passes in the traffic it
+already fetched. The camera and compass are off while it's open. Don't edit the bundled copy by hand: change the page in
+the [website repo](https://github.com/bradploeger/bradploeger.github.io), then rebuild it from a checkout next to this one:
+
+```sh
+node ../bradploeger.github.io/tools/airspace/scripts/build-app.js app/src/main/assets/airspace
+```
 
 **Calibration.** Phone compasses are often a few degrees off. Setup → SIGHT THE SUN OR MOON
 (`ui/Sighting.kt`) corrects this against the sky: the app computes the body's position on the phone
@@ -104,7 +115,7 @@ anywhere in the system.
 **On the phone**
 - Precise location stays in memory and is only used for on-screen geometry. It's dropped when the app
   goes to the background.
-- The only network request carries the grid cell (`/v2/point/40.6/-73.8/60`). `CoarseCell` is the only
+- Apart from the 3D view's maps (below), the only network request carries the grid cell (`/v2/point/40.6/-73.8/60`). `CoarseCell` is the only
   type the network code accepts, and it can only format one decimal place (tested against 200,000
   random positions).
 - The radius is fixed (45 nm = largest range 40 nm + worst-case 4.3 nm cell offset), so it reveals
@@ -121,6 +132,13 @@ anywhere in the system.
   user, their location or the device's identity. Backup and device transfer are disabled
   (`allowBackup="false"`, `data_extraction_rules.xml` excludes everything), so settings never reach a
   Google Drive backup; uninstalling deletes them; Setup → RESET ALL SETTINGS clears them.
+- **The 3D view** is the one part that contacts anyone else: the FAA's map services (hosted by Esri), USGS, Amazon Web
+  Services (terrain), `tfr.arkturis.com` and, if that is down, GitHub (the same nationwide TFR list). It asks before the
+  first use. They see the phone's IP address and map requests for the area around the grid cell, never the exact
+  position or the aircraft tapped; dragging doesn't load another area. Any other server is refused
+  (`AirspaceBridge.ALLOWED_HOSTS`), and all code is bundled. It sends `SkyTag/1` as its User-Agent, keeps no cookies or page
+  storage, and wipes its map cache when it opens and closes (and at the next launch, if the app was killed). WebView
+  usage metrics and Safe Browsing lookups are switched off.
 - No analytics, crash reporting, ads, Firebase or Google Play services. Location uses the platform
   `LocationManager`.
 - Release builds strip all `android.util.Log` calls (R8 rule in `proguard-rules.pro`).
@@ -142,7 +160,8 @@ outside the app's control.
 ## Before publishing on Google Play
 
 - **Name and icon.** Search both stores for apps already called SkyTag, and replace the placeholder icon.
-- **Data safety form.** Declare *Approximate location* as collected (it is sent off the device),
+- **Data safety form.** The 3D view sends map requests for the rough area to FAA/Esri, USGS and AWS servers; check whether
+  Play counts that as *shared* approximate location. Otherwise: declare *Approximate location* as collected (it is sent off the device),
   processed ephemerally, not stored, required for core functionality, encrypted in transit. Declare no
   other data types. Precise location is used only on the device, which Play doesn't count as
   collection, but say so in the privacy policy.
