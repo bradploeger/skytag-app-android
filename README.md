@@ -34,12 +34,13 @@ apps since 31 Aug 2026).
 | Aircraft model + dead reckoning between updates | `data/Aircraft.kt` |
 | Whether clouds are probably in the way of an aircraft | `geo/Clouds.kt` |
 | Whether an aircraft is lost in haze | `geo/Haze.kt` |
+| VFR, MVFR, IFR or LIFR at an airport | `geo/FlightCategory.kt` |
 | Geodesy (WGS84 → East-North-Up) and camera projection | `geo/Geo.kt`, `geo/Projector.kt` |
 | Colour schemes, softkeys, panel style | `ui/Pfd.kt` |
 | Overlay drawing (brackets, lock markers, data tags, horizon, edge chevrons) | `ui/SkyOverlay.kt` |
 | 3D scope and lock markers | `ui/Scope.kt` |
 | 3D view: screen, web view, and messages to the page | `ui/Airspace3dScreen.kt`, `view3d/AirspaceWeb.kt`, `view3d/AirspaceBridge.kt` |
-| Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
+| Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/WeatherSheet.kt`, `ui/IntroScreen.kt` |
 
 Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 45 nm of
 your 0.1° grid cell, then works out on the phone where each one is relative to your exact position,
@@ -66,7 +67,7 @@ Font License; the licences are in `app/src/main/assets/airspace/vendor/fonts/`).
 when a new aircraft comes into range. The tone is made in code rather than played from a recording, and stays quiet when the phone
 is on silent. Several arrivals at once make one alert, at least 5 seconds apart.
 
-The main screen has only CONTACTS and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
+The main screen has only CONTACTS, WEATHER and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
 Setup.
 
 **Above the clouds** (SETUP → TRAFFIC → Gray out traffic above clouds, on by default, `geo/Clouds.kt`): aircraft that are probably hidden
@@ -81,6 +82,11 @@ visibility under 10 miles, aircraft you probably can't see through it are left o
 murk is in the lowest few thousand feet (5,000 ft is assumed), so what counts is how much of your line of sight is in it: in 3-mile visibility a low
 aircraft 10 nm away is hidden, and a jet at 35,000 ft at the same distance isn't. The selected aircraft and emergencies aren't hidden. Under about 5 miles,
 the app also asks the server for a smaller area, and nothing beyond it shows.
+
+**Weather** (the WEATHER key, or tap the visibility note, `ui/WeatherSheet.kt`): the airport reports behind those two checks. You're in the middle, north
+up, with an arrow toward each of the 8 nearest airports; distances are square-root scaled. The list gives each one's clouds, visibility, report age
+and VFR, MVFR, IFR or LIFR (`geo/FlightCategory.kt`), and says which one the haze check goes by and which are graying out aircraft. It only shows
+reports the checks already downloaded, so it needs at least one of them on.
 
 **From and to.** The details card shows the departure and arrival airports of aircraft with an FAA flight plan, when the
 forecaster sends them (`dep`, `arr`). Cities come from a table built into the app (`scripts/build-airports.py`, data from

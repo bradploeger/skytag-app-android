@@ -62,6 +62,7 @@ import com.arkturis.skytag.ContactWatch
 import com.arkturis.skytag.camera.CameraPreview
 import com.arkturis.skytag.camera.PreviewReader
 import com.arkturis.skytag.geo.Astro
+import com.arkturis.skytag.geo.GeoPoint
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.LocationTracker
 import com.arkturis.skytag.sensors.OrientationTracker
@@ -86,6 +87,7 @@ fun SpotterScreen(
     var showList by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showCompassHelp by rememberSaveable { mutableStateOf(false) }
+    var showWeather by rememberSaveable { mutableStateOf(false) }
     var ask3d by rememberSaveable { mutableStateOf(false) }
     var sighting by vm::sighting   // kept there so turning the phone doesn't end it
     LaunchedEffect(Unit) { sighting?.restart() }   // the marker's place was for the old screen shape
@@ -190,7 +192,7 @@ fun SpotterScreen(
             top = {
                 // The Vector Scope display shows these beside its scope instead.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
-                Advisories(vm, orientation, preciseLocation, cameraGranted, frame, nowMs, onCompassHelp = { showCompassHelp = true })
+                Advisories(vm, orientation, preciseLocation, cameraGranted, frame, nowMs, onCompassHelp = { showCompassHelp = true }, onWeather = { showWeather = true })
             },
             card = {
                 val session = sighting
@@ -244,6 +246,7 @@ fun SpotterScreen(
                     SoftkeyBar(
                         cameraGranted = cameraGranted, contactsOpen = showList,
                         onNearby = { showList = !showList },
+                        onWeather = { showWeather = true },
                         onSetup = { showSettings = true },
                         onCamera = onRequestCamera,
                     )
@@ -251,6 +254,13 @@ fun SpotterScreen(
             },
         )
 
+        if (showWeather) {
+            WeatherSheet(
+                vm.user?.let { GeoPoint(it.lat, it.lon, it.heightM) }, vm.clouds, nowMs, frame, frameTick,
+                checksOn = vm.settings.cloudCheck || vm.settings.hazeCheck, hazeStation = vm.hazeStation(nowMs),
+                onDismiss = { showWeather = false },
+            )
+        }
         if (showSettings) {
             SettingsSheet(
                 vm.settings, onChange = { vm.settings = it }, onDismiss = { showSettings = false },
@@ -366,24 +376,29 @@ private fun Field(label: String, value: String) {
 @Composable
 private fun Advisories(
     vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean, frame: OverlayFrame, nowMs: Long,
-    onCompassHelp: () -> Unit = {},
+    onCompassHelp: () -> Unit = {}, onWeather: () -> Unit = {},
 ) {
     val c = LocalPfd.current
     val u = vm.user
+    val murk = vm.poorVisibility(nowMs)
+    val visibility = if (murk != null && frame.hazed > 0) Fmt.visibility(murk, frame.hazed) else null
     val msgs = buildList {
         if (!orientation.available) add("NO ORIENTATION SENSOR – LABELS CAN'T BE AIMED" to c.warning)
         if (orientation.needsCalibration()) add(COMPASS_MSG to c.advisory)
         if (!precise) add("APPROX LOCATION – LABELS MAY BE OFF" to c.advisory)
         else if (u != null && (u.accuracyM ?: 0f) > 200f) add("GPS ACCURACY LOW" to c.advisory)
         if (u != null && !u.hasAltitude) add("NO GPS ALTITUDE YET" to c.advisory)
-        val murk = vm.poorVisibility(nowMs)
-        if (murk != null && frame.hazed > 0) add(Fmt.visibility(murk, frame.hazed) to c.text)
+        if (visibility != null) add(visibility to c.text)
         if (!cameraGranted) add("CAMERA OFF – PRESS CAMERA TO ENABLE" to c.text)
     }
     if (msgs.isEmpty()) return
     Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         msgs.forEach { (text, color) ->
-            val tap = if (text == COMPASS_MSG) Modifier.clickable(onClick = onCompassHelp) else Modifier
+            val tap = when (text) {
+                COMPASS_MSG -> Modifier.clickable(onClick = onCompassHelp)
+                visibility -> Modifier.clickable(onClickLabel = "Airport weather", onClick = onWeather)
+                else -> Modifier
+            }
             Text(text, style = pfdText(12, color), modifier = tap.pfdPanel(c).padding(horizontal = 8.dp, vertical = 4.dp))
         }
     }
@@ -395,17 +410,19 @@ private fun SoftkeyBar(
     cameraGranted: Boolean,
     contactsOpen: Boolean,
     onNearby: () -> Unit,
+    onWeather: () -> Unit,
     onSetup: () -> Unit,
     onCamera: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        val k = Modifier.weight(1f)
-        Softkey("CONTACTS", k, active = contactsOpen, onClick = onNearby)
-        if (!cameraGranted) Softkey("CAMERA", k, onClick = onCamera)
-        Softkey("SETUP", k, onClick = onSetup)
+    Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // On its own row: sideways, four keys side by side are too narrow for their names.
+        if (!cameraGranted) Softkey("CAMERA", Modifier.fillMaxWidth(), onClick = onCamera)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val k = Modifier.weight(1f)
+            Softkey("CONTACTS", k, active = contactsOpen, onClick = onNearby)
+            Softkey("WEATHER", k, onClick = onWeather)
+            Softkey("SETUP", k, onClick = onSetup)
+        }
     }
 }
 
