@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Intent
 import android.net.Uri
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -163,7 +165,11 @@ fun SpotterScreen(
                 },
         )
 
+        val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
+        BackHandler(enabled = sighting == null && (showList || selected != null)) { if (showList) showList = false else vm.selectedHex = null }
         SpotterLayout(
+            cardOpen = sighting != null || showList || selected != null,
+            onCover = { right, bottom -> frame.clearRight = right; frame.clearBottom = bottom },
             top = {
                 // The DRADIS display shows these beside its scope instead.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
@@ -196,8 +202,12 @@ fun SpotterScreen(
                         },
                         onDone = { sighting = null },
                     )
+                } else if (showList) {
+                    ContactsWindow(
+                        frame.listed, vm.selectedHex, nowMs, onPick = { vm.selectedHex = it; showList = false }, onClose = { showList = false },
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
                 } else {
-                    val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
                     val sel = selected?.let { s -> frame.items.firstOrNull { it.ac.hex == s.hex } }
                     if (selected != null) {
                         DetailsWindow(
@@ -213,10 +223,10 @@ fun SpotterScreen(
             },
             console = if (sighting != null) null else {
                 {
-                    if (skin == Skin.SCOPE) ScopeBottom(vm, frame, frameTick, nowMs)
+                    if (skin == Skin.SCOPE && selected == null && !showList) ScopeBottom(vm, frame, frameTick, nowMs)
                     SoftkeyBar(
-                        cameraGranted = cameraGranted,
-                        onNearby = { showList = true },
+                        cameraGranted = cameraGranted, contactsOpen = showList,
+                        onNearby = { showList = !showList },
                         onSetup = { showSettings = true },
                         onCamera = onRequestCamera,
                     )
@@ -224,9 +234,6 @@ fun SpotterScreen(
             },
         )
 
-        if (showList) {
-            NearbySheet(frame.listed, vm.selectedHex, onPick = { vm.selectedHex = it; showList = false }, onDismiss = { showList = false })
-        }
         if (showSettings) {
             SettingsSheet(
                 vm.settings, onChange = { vm.settings = it }, onDismiss = { showSettings = false },
@@ -270,33 +277,33 @@ fun SpotterScreen(
 }
 
 /**
- * Where things go over the sky. Upright: messages at the top, then the card, scope and keys stacked at the bottom.
- * Sideways there isn't the height for that, so the scope and keys share the bottom right corner and the card goes to
- * their left. [console] is the scope and keys, or null while sighting.
+ * Where things go over the sky: messages at the top, and at the bottom a card above the [console] (the scope and keys, or
+ * null while sighting). When a card is open the console leaves out its scope, so the card takes that space rather than
+ * more of the sky. Sideways, they all share the bottom right corner. [onCover] gets the corner of the view left clear of
+ * them, in pixels from its top left.
  */
 @Composable
-internal fun SpotterLayout(top: @Composable () -> Unit, card: @Composable () -> Unit, console: (@Composable () -> Unit)?) {
+internal fun SpotterLayout(
+    cardOpen: Boolean, top: @Composable () -> Unit, card: @Composable () -> Unit, console: (@Composable () -> Unit)?,
+    onCover: (right: Float, bottom: Float) -> Unit = { _, _ -> },
+) {
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (maxWidth <= maxHeight) {
-            Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(4.dp))
-                top()
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.widthIn(max = CARD_MAX)) { card() }
-                console?.invoke()
-            }
-        } else {
-            val consoleWidth = minOf(maxWidth * 0.42f, maxHeight * 0.5f * SCOPE_ASPECT)
-            val cardWidth = minOf(maxWidth * 0.47f, CARD_MAX)   // short of the centre, where the crosshair is while sighting
-            Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Spacer(Modifier.height(4.dp))
-                    top()
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.widthIn(max = cardWidth).padding(bottom = 6.dp)) { card() }
-                }
-                if (console != null) Column(Modifier.width(consoleWidth).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) { console() }
-            }
+        val sideways = maxWidth > maxHeight
+        val width = when {
+            !sideways -> maxWidth
+            cardOpen -> minOf(maxWidth * 0.47f, CARD_MAX)   // short of the centre, where the crosshair is while sighting
+            else -> minOf(maxWidth * 0.36f, maxHeight * 0.62f)
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp)) { top() }
+        Column(
+            Modifier.align(Alignment.BottomEnd).width(width).onGloballyPositioned {
+                val at = it.positionInRoot()
+                if (sideways) onCover(at.x, Float.MAX_VALUE) else onCover(Float.MAX_VALUE, at.y)
+            },
+        ) {
+            // The keys are measured first, so a tall card scrolls instead of pushing them off the screen.
+            Box(Modifier.weight(1f, fill = false).widthIn(max = CARD_MAX)) { card() }
+            console?.invoke()
         }
     }
 }
@@ -304,7 +311,10 @@ internal fun SpotterLayout(top: @Composable () -> Unit, card: @Composable () -> 
 /** Cards stop growing here on wide screens. */
 internal val CARD_MAX = 472.dp
 /** The scope's width over its height. */
-internal const val SCOPE_ASPECT = 1.6f
+private const val SCOPE_ASPECT = 1.6f
+
+/** Two thirds of the width it's given, and never bigger than on a phone, so it leaves most of the sky clear. */
+internal fun Modifier.scopeSize() = widthIn(max = 420.dp).fillMaxWidth(0.66f).aspectRatio(SCOPE_ASPECT)
 
 /** Top data strip on the Minimal display, which has no scope to show these beside. */
 @Composable
@@ -363,6 +373,7 @@ private fun Advisories(
 @Composable
 private fun SoftkeyBar(
     cameraGranted: Boolean,
+    contactsOpen: Boolean,
     onNearby: () -> Unit,
     onSetup: () -> Unit,
     onCamera: () -> Unit,
@@ -372,7 +383,7 @@ private fun SoftkeyBar(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val k = Modifier.weight(1f)
-        Softkey("CONTACTS", k, onClick = onNearby)
+        Softkey("CONTACTS", k, active = contactsOpen, onClick = onNearby)
         if (!cameraGranted) Softkey("CAMERA", k, onClick = onCamera)
         Softkey("SETUP", k, onClick = onSetup)
     }
@@ -396,9 +407,8 @@ private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: St
     val c = LocalPfd.current
     val (feed, feedColor) = feedState(vm, nowMs, c)
     // The scope, with the feed status bottom left and the traffic count bottom right as plain text.
-    // (The locked aircraft is magenta on the scope, and its details window opens above.)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).aspectRatio(SCOPE_ASPECT)) {
-        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.fillMaxSize())
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp), contentAlignment = Alignment.BottomCenter) {
+        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.scopeSize())
         Text(feed, style = monoText(13, feedColor), modifier = Modifier.align(Alignment.BottomStart))
         Row(Modifier.align(Alignment.BottomEnd), verticalAlignment = Alignment.Bottom) {
             Text("CONTACTS ", style = condensedText(10, c.text.copy(alpha = 0.7f)))
