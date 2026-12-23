@@ -2,6 +2,7 @@ package com.arkturis.skytag.ui
 
 import com.arkturis.skytag.geo.CloudCheck
 import com.arkturis.skytag.geo.CloudLayer
+import com.arkturis.skytag.geo.Haze
 import com.arkturis.skytag.geo.NM_TO_M
 import com.arkturis.skytag.geo.PoorVisibility
 import java.util.Locale
@@ -41,9 +42,30 @@ object Fmt {
         val ago = ((nowMs - k.reportMs) / 60_000).coerceAtLeast(0)
         return (if (k.hidden) "Probably above the clouds. " else "Clouds may hide it at times. ") + "${k.station}: $cover at ${alt(k.layer.baseFt)}, $ago min ago"
     }
+    private fun miles(sm: Double) = String.format(Locale.US, "%.2f", sm).trimEnd('0').trimEnd('.')
+    /** "2.5 mi", or "10+ mi", the most airports report. */
+    fun visibility(sm: Double?): String = when {
+        sm == null -> "—"
+        sm >= Haze.UNLIMITED_SM -> "10+ mi"
+        sm < 0.25 -> "<¼ mi"
+        else -> miles(sm) + " mi"
+    }
+    /** "Broken 3,300 ft, overcast 4,700 ft" */
+    fun sky(layers: List<CloudLayer>): String {
+        if (layers.isEmpty()) return "No clouds reported"
+        return layers.sortedBy { it.baseFt }.joinToString(", ") { l ->
+            val cover = when (l.cover) {
+                CloudLayer.Cover.FEW -> "few"
+                CloudLayer.Cover.SCT -> "scattered"
+                CloudLayer.Cover.BKN -> "broken"
+                CloudLayer.Cover.OVC -> "overcast"
+            }
+            "$cover ${alt(l.baseFt)}"
+        }.replaceFirstChar { it.uppercase() }
+    }
     /** "VISIBILITY 2.5 MI AT KLGA – 6 AIRCRAFT HIDDEN" */
     fun visibility(v: PoorVisibility, hidden: Int): String {
-        val mi = if (v.visSm < 0.25) "UNDER ¼" else String.format(Locale.US, "%.2f", v.visSm).trimEnd('0').trimEnd('.')
+        val mi = if (v.visSm < 0.25) "UNDER ¼" else miles(v.visSm)
         return "VISIBILITY $mi MI AT ${v.station} – $hidden AIRCRAFT HIDDEN"
     }
     /** Azimuth tape label: compass letters at the cardinal and intercardinal points, else three digits. */

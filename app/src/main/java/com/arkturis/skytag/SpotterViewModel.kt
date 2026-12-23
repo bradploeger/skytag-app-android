@@ -137,6 +137,12 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         return v.takeUnless { u.hasAltitude && Haze.isAbove(it, (u.heightM - u.geoidSepM) / FT_TO_M) }
     }
 
+    /** The airport whose visibility the haze check goes by, or null if there's none or the check is off. */
+    fun hazeStation(nowMs: Long): String? {
+        val u = user ?: return null
+        return if (current.hazeCheck) Haze.station(CoarseLocation.of(u.lat, u.lon), clouds, nowMs)?.station else null
+    }
+
     fun onLocation(p: UserPosition) {
         user = p
     }

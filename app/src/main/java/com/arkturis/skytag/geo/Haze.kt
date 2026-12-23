@@ -24,15 +24,18 @@ object Haze {
     private const val HIGHEST_FT = 50_000.0
     private const val RADIUS_STEP_NM = 5
 
-    /** The visibility at the airport nearest the centre of the user's grid cell, if it's under 10 miles and recent. */
-    fun near(cell: CoarseCell, reports: List<CloudReport>, nowMs: Long): PoorVisibility? {
+    /** The visibility at the airport used, if it's under 10 miles. */
+    fun near(cell: CoarseCell, reports: List<CloudReport>, nowMs: Long): PoorVisibility? =
+        station(cell, reports, nowMs)?.let { r -> r.visSm?.takeIf { it < UNLIMITED_SM }?.let { PoorVisibility(it, r.station, r.elevFt) } }
+
+    /** The airport used: the one nearest the centre of the user's grid cell with a recent visibility. */
+    fun station(cell: CoarseCell, reports: List<CloudReport>, nowMs: Long): CloudReport? {
         val k = cos(Math.toRadians(cell.lat))
         return reports
             .filter { it.visSm != null && nowMs - it.timeMs <= Clouds.MAX_AGE_MS }
             .map { it to hypot(it.lat - cell.lat, (it.lon - cell.lon) * k) * 60 }
             .filter { it.second <= Clouds.MAX_STATION_NM }
             .minByOrNull { it.second }?.first
-            ?.let { r -> r.visSm?.takeIf { it < UNLIMITED_SM }?.let { PoorVisibility(it, r.station, r.elevFt) } }
     }
 
     /** Whether someone at [seaLevelFt] is up above the murk themselves, in an aircraft or on a mountain. */
