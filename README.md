@@ -47,7 +47,7 @@ reported), and projects them onto the screen using the camera's real focal lengt
 
 **Look.** Every screen uses one design, modelled on a DRADIS console and matched to Airspace 3D: dark panels with cut
 corners, fixed-width readouts, condensed labels, and lower-case units ("4,500 ft", "9.6 nm"). The pieces are in `ui/Pfd.kt`
-(`pfdPanel`, `Softkey`, `PfdSheet`, `Readout`, `monoText`, `condensedText`); build new screens from them rather than from
+(`pfdPanel`, `Softkey`, `PfdSheet`, `drawTag`, `Readout`, `monoText`, `condensedText`); build new screens from them rather than from
 stock Material components. There are six colour schemes. The fonts are Barlow Semi Condensed and JetBrains Mono (SIL Open
 Font License; the licences are in `app/src/main/assets/airspace/vendor/fonts/`).
 

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -77,7 +76,7 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
                     val age = ((nowMs - ac.reportTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)
                     Text("Reported $age s ago", style = condensedText(11, c.text.copy(alpha = 0.7f)))
                     emergencyText(ac)?.let {
-                        Text(it, style = monoText(12, Color.Black), modifier = Modifier.padding(top = 4.dp).background(c.warning).padding(horizontal = 6.dp, vertical = 2.dp))
+                        Text(it, style = monoText(12, Color.Black), modifier = Modifier.padding(top = 4.dp).clip(TagShape).background(c.warning).padding(horizontal = 6.dp, vertical = 2.dp))
                     }
                 }
                 if (on3d != null) ModelView(Models.shapeOf(ac), color, c, Modifier.size(168.dp, 100.dp))
@@ -402,7 +401,7 @@ internal fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true,
             Modifier.alpha(if (enabled) 1f else 0.4f).size(50.dp, 26.dp).clip(KeyShape)
                 .background(if (checked) c.target.copy(alpha = 0.25f) else Color.Transparent).border(1.dp, edge, KeyShape).padding(4.dp),
             contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(20.dp, 18.dp).clip(CutCornerShape(4.dp)).background(edge)) }
+        ) { Box(Modifier.size(20.dp, 18.dp).clip(TagShape).background(edge)) }
     }
 }
 
@@ -448,7 +447,7 @@ private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(p.target, p.selected, p.value, p.advisory).forEach { col ->
-            Box(Modifier.padding(end = 4.dp).size(14.dp).background(col))
+            Box(Modifier.padding(end = 4.dp).size(14.dp).clip(TagShape).background(col))
         }
         Spacer(Modifier.width(10.dp))
         Text(p.name.uppercase(), Modifier.weight(1f), style = monoText(13, p.target))
