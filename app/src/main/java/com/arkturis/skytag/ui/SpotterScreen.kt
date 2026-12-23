@@ -76,6 +76,7 @@ fun SpotterScreen(
     var showList by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showCompassHelp by remember { mutableStateOf(false) }
+    var ask3d by remember { mutableStateOf(false) }
     var sighting by remember { mutableStateOf<SightingSession?>(null) }
     var launchPrompt by remember { mutableStateOf<Astro.Body?>(null) }
     // Once per launch, after saved settings and a location fix are in: offer a sighting if the sun or moon is up.
@@ -95,8 +96,13 @@ fun SpotterScreen(
     SideEffect { vm.lowPower = lowPower }
 
     LifecycleResumeEffect(Unit) {
-        orientation.start(); vm.start()
-        onPauseOrDispose { orientation.stop(); vm.stop() }
+        vm.start()
+        onPauseOrDispose { vm.stop() }
+    }
+    // The 3D view doesn't use the compass or camera, so they're off while it's open.
+    LifecycleResumeEffect(vm.view3d) {
+        if (!vm.view3d) orientation.start()
+        onPauseOrDispose { orientation.stop() }
     }
     LifecycleResumeEffect(lowPower) {
         location.start(lowPower)
@@ -110,8 +116,8 @@ fun SpotterScreen(
     // battery for no visible gain, and keeps the display from dropping to a lower refresh rate.
     val frameTick = remember { mutableLongStateOf(0L) }
     val frameIntervalMs = 66L
-    LaunchedEffect(frameIntervalMs) {
-        while (true) {
+    LaunchedEffect(frameIntervalMs, vm.view3d) {
+        while (!vm.view3d) {
             withFrameMillis { frameTick.longValue = it }
             delay(frameIntervalMs - 10)   // the next frame callback adds up to one refresh on top
         }
@@ -122,6 +128,11 @@ fun SpotterScreen(
 
     val tapRadiusPx = with(LocalDensity.current) { 44.dp.toPx() }
     val skin = Skin.byId(vm.settings.skinId)
+
+    if (vm.view3d) {
+        Airspace3dScreen(vm, lowPower, onClose = { vm.close3d() })
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF040A12))) {
         if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null) { lens = it }
@@ -179,6 +190,7 @@ fun SpotterScreen(
                         DetailsWindow(
                             selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
                             modifier = Modifier.padding(horizontal = 6.dp).padding(end = rightGutter).widthIn(max = 460.dp),
+                            on3d = { if (vm.settings.allow3d) vm.open3d() else ask3d = true },
                         )
                     } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
                         // Aircraft left the feed (landed, out of range or out of coverage).
@@ -223,6 +235,12 @@ fun SpotterScreen(
                     if (!again) vm.settings = vm.settings.copy(askSightOnLaunch = false)
                     launchPrompt = null
                 },
+            )
+        }
+        if (ask3d) {
+            Allow3dSheet(
+                onAllow = { ask3d = false; vm.settings = vm.settings.copy(allow3d = true); vm.open3d() },
+                onDismiss = { ask3d = false },
             )
         }
         if (showCompassHelp) {

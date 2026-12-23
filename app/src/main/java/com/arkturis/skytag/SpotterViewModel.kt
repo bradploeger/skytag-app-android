@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class TrafficStatus { WaitingForLocation, Loading, Live, Error,
     /** The feed's daily quota is used up; polling is paused until [SpotterViewModel.pausedUntilMs]. */
@@ -69,10 +70,33 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     }
     var selectedHex by mutableStateOf<String?>(null)
 
+    /** The latest feed as text, kept only while the 3D view is open. */
+    var feedBody by mutableStateOf<String?>(null)
+        private set
+
+    /** Whether the 3D view is open instead of the camera view. */
+    var view3d by mutableStateOf(false)
+        private set
+
+    fun open3d() {
+        view3d = true
+        // Fetch now: the text of the last answer wasn't kept.
+        if (pollJob?.isActive == true) { stop(); start() }
+    }
+
+    fun close3d() {
+        view3d = false
+        feedBody = null
+    }
+
     private var pollJob: Job? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) { Names.preload() }
+        // The 3D view wipes its map cache when it closes; this covers the app being killed while it was open.
+        viewModelScope.launch(Dispatchers.IO) {
+            for (name in listOf("WebView", "org.chromium.android_webview")) runCatching { File(app.cacheDir, name).deleteRecursively() }
+        }
         // Saved settings arrive within a few milliseconds of launch; a change made before then wins.
         viewModelScope.launch {
             val saved = runCatching { store.load() }.getOrNull()
@@ -99,7 +123,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
                 if (traffic.isEmpty() && status != TrafficStatus.Error) status = TrafficStatus.Loading
                 var wait = if (lowPower) POLL_LOW_POWER_MS else POLL_MS
                 try {
-                    traffic = client.fetch(CoarseLocation.of(u.lat, u.lon))
+                    val feed = client.fetch(CoarseLocation.of(u.lat, u.lon))
+                    traffic = feed.aircraft
+                    feedBody = feed.body.takeIf { view3d }
                     lastUpdateMs = System.currentTimeMillis()
                     status = TrafficStatus.Live
                 } catch (e: CancellationException) {

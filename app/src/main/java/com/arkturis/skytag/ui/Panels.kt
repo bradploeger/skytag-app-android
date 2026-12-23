@@ -48,7 +48,7 @@ import kotlin.math.roundToInt
 
 /** Inset window for the selected target, styled like a G1000 traffic/info window. Not modal, so the view stays live. */
 @Composable
-fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, modifier: Modifier = Modifier, on3d: (() -> Unit)? = null) {
     val c = LocalPfd.current
     val ctx = LocalContext.current
     val flight = Names.flight(ac.callsign)
@@ -99,6 +99,10 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
             DataRow("AGE", "${((nowMs - ac.reportTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)}S")
             if (ac.military) DataRow("FLAG", "MILITARY")
             Spacer(Modifier.height(6.dp))
+            if (on3d != null) {
+                Softkey("VIEW IN 3D", Modifier.fillMaxWidth(), onClick = on3d)
+                Spacer(Modifier.height(4.dp))
+            }
             Softkey("TRACK ON GLOBE.ADSB.LOL", Modifier.fillMaxWidth()) {
                 // Opens the public tracker for this aircraft only. The link carries the aircraft's
                 // ICAO address, never the user's location.
@@ -326,6 +330,12 @@ fun SettingsSheet(
                     "to 0.1° (about 11 km), to the Arkturis aircraft position forecaster. The forecaster gathers " +
                     "aircraft positions and flight plans from several public sources, including adsb.lol, and " +
                     "answers from its own data, so your request isn't passed on to them.",
+                style = pfdText(12, c.text, bold = false),
+            )
+            Text(
+                "The 3D view also loads maps, airspace and terrain for that same rounded area from the FAA, Esri, the U.S. " +
+                    "Geological Survey and Amazon Web Services, which can see your IP address. It asks before the first " +
+                    "use. Its map cache is wiped when you leave it.",
                 style = pfdText(12, c.text, bold = false),
             )
             Text(

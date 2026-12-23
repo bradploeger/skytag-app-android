@@ -28,13 +28,16 @@ import kotlin.math.ceil
 /** The traffic service asked us to wait [seconds] before trying again. */
 class RetryLaterException(val seconds: Long) : IOException("Traffic service busy; retry in $seconds s")
 
+/** One answer from the traffic service: the parsed aircraft, and the text it came from (the 3D view reads that itself). */
+class Feed(val aircraft: List<Aircraft>, val body: String)
+
 class AdsbClient(
     private val baseUrl: String = FORECASTER_BASE,
     /** Shared TOTP secret (hex) from the build; empty in development builds, which then send no code. */
     private val authSecretHex: String = "",
 ) {
 
-    suspend fun fetch(cell: CoarseCell): List<Aircraft> = withContext(Dispatchers.IO) {
+    suspend fun fetch(cell: CoarseCell): Feed = withContext(Dispatchers.IO) {
         val url = URI("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/$REQUEST_RADIUS_NM?path=1").toURL()
         val conn = url.openConnection() as HttpURLConnection
         try {
@@ -57,7 +60,7 @@ class AdsbClient(
             // When the feeds are down the server may answer with a recent cached copy; its Age header says
             // how old, so positions are dated correctly and dead reckoning moves them on from there.
             val ageMs = (conn.getHeaderField("Age")?.trim()?.toLongOrNull() ?: 0L).coerceIn(0L, 60L) * 1000
-            parse(body, System.currentTimeMillis() - ageMs)
+            Feed(parse(body, System.currentTimeMillis() - ageMs), body)
         } finally {
             conn.disconnect()
         }

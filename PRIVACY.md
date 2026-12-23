@@ -19,6 +19,12 @@ is used only to answer that request and is not stored or logged. To decide where
 the service counts which of 21 broad regions (each about 500 nautical miles across) SkyTag users have
 viewed in the last 15 minutes. That count records only the region and the time.
 
+**The 3D view.** If you open it, the app asks first, then loads charts, airspace, satellite imagery and terrain for the
+same rough area from the FAA (hosted by Esri), the U.S. Geological Survey and Amazon Web Services, and a nationwide list of
+flight restrictions from our own server, or from GitHub if ours is down. Those services receive your IP address and can
+tell roughly which area you're viewing, under their own privacy policies. They don't receive your exact location or which
+aircraft you tap. Map files are kept temporarily while the view is open and deleted when you leave it.
+
 **App code.** Each request carries a time-based code (TOTP) that proves it comes from SkyTag. The code
 changes every 30 seconds and is the same for every copy of the app at that moment, so it can't
 identify you or your phone. The service only checks it and never stores or logs it.
@@ -35,7 +41,7 @@ No account, name, email, contacts, photos, advertising ID, device identifiers or
 contains no analytics, advertising, crash-reporting or tracking software.
 
 **Settings.** The only thing the app saves is your display settings (range, colours, display skin,
-ground traffic) and compass calibration, in the app's private storage on your phone. They are never
+ground traffic), compass calibration and whether you've agreed to use the 3D view, in the app's private storage on your phone. They are never
 sent anywhere, are left out of phone backups and device transfers, and are deleted when you uninstall
 the app. "Reset all settings" in Setup clears them.
 
