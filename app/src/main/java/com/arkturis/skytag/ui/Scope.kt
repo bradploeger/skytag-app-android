@@ -139,7 +139,7 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         }.sortedBy { it.third.y }
         for ((p, rel, base) in placed) {
             val sel = p.ac.hex == selectedHex
-            val col = trafficColor(p.ac, sel, c).let { if (sel) it else it.copy(alpha = it.alpha * (0.5f + 0.5f * sweepGlow(rel, sweep))) }
+            val col = trafficColor(p.ac, sel, c, p.hidden).let { if (sel) it else it.copy(alpha = it.alpha * (0.5f + 0.5f * sweepGlow(rel, sweep))) }
             val f = stalkFraction(p.enu.elevationDeg)
             val top = Offset(base.x, base.y - f * (if (f >= 0) up else down))
             val below = f < 0
@@ -187,7 +187,7 @@ fun DrawScope.drawScopeTarget(p: Projected, selected: Boolean, withLabel: Boolea
     val corner = half * 0.45f
     val stroke = (1.6f + 1.4f * near + if (selected) 1f else 0f) * density
     val below = p.enu.elevationDeg < 0
-    val col = trafficColor(p.ac, selected, c).copy(alpha = if (below) 0.5f else 1f)
+    val col = trafficColor(p.ac, selected, c, p.hidden).copy(alpha = if (below) 0.5f else 1f)
     drawBrackets(center, half, corner, stroke + 2f * density, Color.Black.copy(alpha = 0.4f))
     drawBrackets(center, half, corner, stroke, col)
     if (selected) {
@@ -204,14 +204,17 @@ fun DrawScope.drawScopeTarget(p: Projected, selected: Boolean, withLabel: Boolea
     val size1 = 10 + (4 * near).roundToInt()
     val l1 = tm.measure(p.ac.label, monoText(size1, col))
     val alt = if (p.ac.onGround) "GND" else Fmt.altShort(p.ac.displayAltFt)
-    val l2 = tm.measure("$alt ${Fmt.distShort(p.enu.groundDistM)}", monoText(size1 - 1, c.text, bold = false))
-    val w = maxOf(l1.size.width, l2.size.width)
+    val l2 = tm.measure("$alt ${Fmt.distShort(p.enu.groundDistM)}", monoText(size1 - 1, if (p.hidden) c.muted else c.text, bold = false))
+    val l3 = if (p.hidden) tm.measure(ABOVE_CLOUDS, condensedText(size1 - 1, c.muted)) else null
+    val w = maxOf(l1.size.width, l2.size.width, l3?.size?.width ?: 0)
+    val h = l1.size.height + l2.size.height + (l3?.size?.height ?: 0)
     val pad = 6 * density
     val gap = 4 * density + pad  // clear of the brackets
     val left = center.x + half + gap
     val x = if (left + w + pad < size.width - 4 * density) left else center.x - half - gap - w
-    val y = center.y - (l1.size.height + l2.size.height) / 2f
-    drawTag(Offset(x - pad, y - 2 * density), Size(w + 2 * pad, l1.size.height + l2.size.height + 4 * density), col, selected)
+    val y = center.y - h / 2f
+    drawTag(Offset(x - pad, y - 2 * density), Size(w + 2 * pad, h + 4 * density), col, selected)
     drawText(l1, topLeft = Offset(x, y))
     drawText(l2, topLeft = Offset(x, y + l1.size.height))
+    if (l3 != null) drawText(l3, topLeft = Offset(x, y + h - l3.size.height))
 }

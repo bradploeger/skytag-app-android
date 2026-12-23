@@ -1,5 +1,8 @@
 package com.arkturis.skytag.data
 
+import com.arkturis.skytag.geo.CloudLayer
+import com.arkturis.skytag.geo.CloudReport
+import com.arkturis.skytag.geo.Clouds
 import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.privacy.CoarseLocation
 import kotlinx.coroutines.Dispatchers
@@ -11,9 +14,10 @@ import java.net.URI
 import kotlin.math.ceil
 
 /**
- * The app's only network call: "aircraft within R nm of this grid cell" from the Arkturis aircraft position forecaster.
+ * The app's only network calls, both to the Arkturis aircraft position forecaster: "aircraft within R nm of this grid cell",
+ * and every few minutes, "airport cloud reports near this grid cell" (without `path` or the X-SkyTag-Auth header).
  *
- * What the request carries, and nothing else:
+ * What a request carries, and nothing else:
  *  - the cell centre, at 0.1-degree precision (it only accepts a [CoarseCell]);
  *  - a fixed radius, identical for every user, so nearby users share the server's cache;
  *  - a generic User-Agent naming the app, replacing Android's default, which includes the phone
@@ -37,9 +41,16 @@ class AdsbClient(
     private val authSecretHex: String = "",
 ) {
 
-    suspend fun fetch(cell: CoarseCell): Feed = withContext(Dispatchers.IO) {
-        val url = URI("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/$REQUEST_RADIUS_NM?path=1").toURL()
-        val conn = url.openConnection() as HttpURLConnection
+    suspend fun fetch(cell: CoarseCell): Feed = get("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/$REQUEST_RADIUS_NM?path=1", signed = true) { body, ageMs ->
+        Feed(parse(body, System.currentTimeMillis() - ageMs), body)
+    }
+
+    /** Airport cloud reports around the same grid cell, from the same server, which gets them from the National Weather Service in bulk. */
+    suspend fun fetchClouds(cell: CoarseCell): List<CloudReport> =
+        get("$baseUrl/v2/clouds/${cell.latText}/${cell.lonText}/$CLOUDS_RADIUS_NM", signed = false) { body, _ -> parseClouds(body) }
+
+    private suspend fun <T> get(address: String, signed: Boolean, read: (body: String, ageMs: Long) -> T): T = withContext(Dispatchers.IO) {
+        val conn = URI(address).toURL().openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "GET"
             conn.connectTimeout = 8_000
@@ -48,7 +59,7 @@ class AdsbClient(
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept", "application/json")
-            RequestAuth.header(authSecretHex, System.currentTimeMillis())?.let { conn.setRequestProperty(RequestAuth.HEADER, it) }
+            if (signed) RequestAuth.header(authSecretHex, System.currentTimeMillis())?.let { conn.setRequestProperty(RequestAuth.HEADER, it) }
             val code = conn.responseCode
             if (code == 429 || code == 503) {
                 // The server (or the feed behind it) is out of quota and says when to come back.
@@ -59,8 +70,7 @@ class AdsbClient(
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             // When the feeds are down the server may answer with a recent cached copy; its Age header says
             // how old, so positions are dated correctly and dead reckoning moves them on from there.
-            val ageMs = (conn.getHeaderField("Age")?.trim()?.toLongOrNull() ?: 0L).coerceIn(0L, 60L) * 1000
-            Feed(parse(body, System.currentTimeMillis() - ageMs), body)
+            read(body, (conn.getHeaderField("Age")?.trim()?.toLongOrNull() ?: 0L).coerceIn(0L, 60L) * 1000)
         } finally {
             conn.disconnect()
         }
@@ -78,6 +88,29 @@ class AdsbClient(
 
         /** Fixed request radius: the largest range plus the worst-case distance from the user to the cell centre. */
         val REQUEST_RADIUS_NM: Int = ceil(MAX_RANGE_NM + CoarseLocation.MAX_OFFSET_NM).toInt()
+
+        /** Fixed too: far enough to have a report for any aircraft in range. */
+        val CLOUDS_RADIUS_NM: Int = ceil(MAX_RANGE_NM + CoarseLocation.MAX_OFFSET_NM + Clouds.MAX_STATION_NM).toInt()
+
+        fun parseClouds(body: String): List<CloudReport> {
+            val arr = JSONObject(body).optJSONArray("stations") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val s = arr.optJSONObject(i) ?: return@mapNotNull null
+                val layers = s.optJSONArray("layers") ?: return@mapNotNull null
+                CloudReport(
+                    station = s.str("id") ?: return@mapNotNull null,
+                    lat = s.num("lat") ?: return@mapNotNull null, lon = s.num("lon") ?: return@mapNotNull null,
+                    elevFt = s.num("elev_ft")?.toInt() ?: return@mapNotNull null,
+                    timeMs = (s.num("t") ?: return@mapNotNull null).toLong() * 1000,
+                    layers = (0 until layers.length()).mapNotNull { j ->
+                        val l = layers.optJSONArray(j)
+                        val cover = CloudLayer.Cover.entries.firstOrNull { it.name == l?.optString(0) }
+                        val base = l?.optInt(1, -1) ?: -1
+                        if (cover == null || base < 0) null else CloudLayer(cover, base)
+                    },
+                )
+            }
+        }
 
         fun parse(body: String, receivedAtMs: Long): List<Aircraft> {
             val root = JSONObject(body)

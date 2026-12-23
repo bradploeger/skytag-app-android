@@ -22,6 +22,8 @@ import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.geo.Astro
+import com.arkturis.skytag.geo.CloudCheck
+import com.arkturis.skytag.geo.Clouds
 import com.arkturis.skytag.geo.Enu
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.geo.EnuFrame
@@ -38,7 +40,13 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** One aircraft as placed on screen this frame. [enu] is relative to the user, true-north frame. */
-class Projected(val ac: Aircraft, val enu: Enu, val sp: ScreenPoint)
+class Projected(val ac: Aircraft, val enu: Enu, val sp: ScreenPoint, val clouds: CloudCheck? = null) {
+    /** Probably above a solid overcast. */
+    val hidden: Boolean get() = clouds?.hidden == true
+}
+
+/** Added to the label of an aircraft that's grayed out. */
+internal const val ABOVE_CLOUDS = "ABOVE CLOUDS"
 
 /** Focal length of the picture in a view this size, in pixels, with the user's scale correction. Without a camera it's 60° wide. */
 internal fun focalPx(w: Float, h: Float, lens: LensInfo?, scale: Float) = scale *
@@ -83,9 +91,10 @@ fun nearness(distM: Double, rangeM: Double): Float {
     return (1.0 - ln(nm / 0.5) / ln(range / 0.5)).coerceIn(0.0, 1.0).toFloat()
 }
 
-fun trafficColor(ac: Aircraft, selected: Boolean, c: PfdColors): Color = when {
+fun trafficColor(ac: Aircraft, selected: Boolean, c: PfdColors, hidden: Boolean = false): Color = when {
     ac.emergency != null || ac.squawk?.let { it in EMERGENCY_SQUAWKS } == true -> c.warning
     selected -> c.selected
+    hidden -> c.muted
     ac.military -> c.special
     else -> c.target
 }
@@ -143,18 +152,23 @@ fun SkyOverlay(
             Skin.MINIMAL -> drawMinimalCross(colors)
         }
 
-        val frame = EnuFrame(GeoPoint(u.lat, u.lon, u.heightM))
+        val me = GeoPoint(u.lat, u.lon, u.heightM)
+        val frame = EnuFrame(me)
         val now = System.currentTimeMillis()
         val rangeM = s.rangeNm * NM_TO_M
         val selected = vm.selectedHex
         val listed = vm.traffic.asSequence()
             .filter { s.showGround || !it.onGround }
             .mapNotNull { ac ->
-                val enu = frame.toEnu(ac.positionAt(now, u.heightM, u.geoidSepM))
+                val at = ac.positionAt(now, u.heightM, u.geoidSepM)
+                val enu = frame.toEnu(at)
                 when {
                     enu.groundDistM > rangeM -> null
                     TrafficFilter.isOwnAircraft(enu, u.speedMps) -> null   // the plane you're on
-                    else -> Projected(ac, enu, projector.project(enu.rotatedBearing(toSensor)))
+                    else -> Projected(
+                        ac, enu, projector.project(enu.rotatedBearing(toSensor)),
+                        if (ac.onGround || ac.displayAltFt == null) null else Clouds.check(me, at, u.geoidSepM, vm.clouds, now),
+                    )
                 }
             }
             .sortedByDescending { it.enu.rangeM } // far first, so near ones draw on top
@@ -266,7 +280,7 @@ private fun DrawScope.drawTarget(
     val corner = half * 0.45f
     val stroke = (1.6f + 1.4f * near + if (selected) 1f else 0f) * density
     val below = p.enu.elevationDeg < 0
-    val color = trafficColor(p.ac, selected, c).copy(alpha = if (below) 0.5f else 1f)
+    val color = trafficColor(p.ac, selected, c, p.hidden).copy(alpha = if (below) 0.5f else 1f)
 
     // Dark under-stroke so brackets stay visible against bright sky.
     drawBrackets(center, half, corner, stroke + 2f * density, Color.Black.copy(alpha = 0.45f))
@@ -291,10 +305,11 @@ private fun DrawScope.drawTarget(
     val alt = if (p.ac.onGround) "GND" else Fmt.altShort(p.ac.displayAltFt) + Fmt.trendArrow(p.ac.verticalRateFpm)
     val dist = Fmt.distShort(p.enu.groundDistM)
     val t1 = tm.measure(ident, pfdText(big, color))
-    val t2 = tm.measure(alt, pfdText(small, c.text))
-    val t3 = tm.measure(dist, pfdText(small, c.value))
-    val w = maxOf(t1.size.width, t2.size.width, t3.size.width).toFloat()
-    val h = (t1.size.height + t2.size.height + t3.size.height).toFloat()
+    val t2 = tm.measure(alt, pfdText(small, if (p.hidden) c.muted else c.text))
+    val t3 = tm.measure(dist, pfdText(small, if (p.hidden) c.muted else c.value))
+    val t4 = if (p.hidden) tm.measure(ABOVE_CLOUDS, condensedText(small - 1, c.muted)) else null
+    val w = maxOf(t1.size.width, t2.size.width, t3.size.width).coerceAtLeast(t4?.size?.width ?: 0).toFloat()
+    val h = (t1.size.height + t2.size.height + t3.size.height + (t4?.size?.height ?: 0)).toFloat()
     val pad = 6f * density
     val gap = 4f * density
     val rightLimit = size.width - 8f * density
@@ -306,6 +321,7 @@ private fun DrawScope.drawTarget(
     drawText(t1, topLeft = Offset(left, top))
     drawText(t2, topLeft = Offset(left, top + t1.size.height))
     drawText(t3, topLeft = Offset(left, top + t1.size.height + t2.size.height))
+    if (t4 != null) drawText(t4, topLeft = Offset(left, top + h - t4.size.height))
 }
 
 /** Lock brackets: the four corners of a box, cut off like those of the labels and keys. */
@@ -333,7 +349,7 @@ internal fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, area: Size
     val dir = Offset(dx, dy)
     val normal = Offset(-dy, dx)
     val len = (if (selected) 18f else 12f) * density
-    val color = trafficColor(p.ac, selected, c).copy(alpha = if (selected) 1f else 0.75f)
+    val color = trafficColor(p.ac, selected, c, p.hidden).copy(alpha = if (selected) 1f else 0.75f)
     // Open chevron, matching the bracket line style.
     val back = tip - dir * len
     val chevron = Path().apply {

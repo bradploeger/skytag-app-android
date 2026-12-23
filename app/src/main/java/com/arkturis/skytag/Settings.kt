@@ -23,6 +23,8 @@ data class Settings(
     val minElevationDeg: Float = 0f,
     /** Low power mode: slower traffic polling and location fixes. Also turns on by itself with Android's Battery Saver. */
     val lowPower: Boolean = false,
+    /** Gray out aircraft that are probably hidden above the clouds, going by airport weather reports. */
+    val cloudCheck: Boolean = true,
     /** What happens when a new contact comes into range. */
     val contactAlert: ContactAlert = ContactAlert.OFF,
     /** Use the long version of the contact alert. */
@@ -47,7 +49,7 @@ data class Settings(
         K_RANGE to rangeNm, K_SCALE to scale, K_OFFSET to headingOffsetDeg,
         K_GROUND to showGround, K_PALETTE to paletteId, K_SKIN to skinId, K_SUN_MOON to showSunMoon,
         K_ASK_SIGHT to askSightOnLaunch, K_MIN_EL to minElevationDeg, K_LOW_POWER to lowPower,
-        K_ALLOW_3D to allow3d, K_VIEW_3D to showViewIn3d,
+        K_CLOUDS to cloudCheck, K_ALLOW_3D to allow3d, K_VIEW_3D to showViewIn3d,
         K_ALERT to contactAlert.id, K_ALERT_LONG to alertLong,
     )
 
@@ -62,6 +64,7 @@ data class Settings(
         const val K_ASK_SIGHT = "ask_sight_on_launch"
         const val K_MIN_EL = "min_elevation_deg"
         const val K_LOW_POWER = "low_power"
+        const val K_CLOUDS = "cloud_check"
         const val K_ALLOW_3D = "allow_3d"
         const val K_VIEW_3D = "show_view_in_3d"
         const val K_ALERT = "contact_alert"
@@ -81,6 +84,7 @@ data class Settings(
                 askSightOnLaunch = (m[K_ASK_SIGHT] as? Boolean) ?: d.askSightOnLaunch,
                 minElevationDeg = (m[K_MIN_EL] as? Float) ?: d.minElevationDeg,
                 lowPower = (m[K_LOW_POWER] as? Boolean) ?: d.lowPower,
+                cloudCheck = (m[K_CLOUDS] as? Boolean) ?: d.cloudCheck,
                 allow3d = (m[K_ALLOW_3D] as? Boolean) ?: d.allow3d,
                 showViewIn3d = (m[K_VIEW_3D] as? Boolean) ?: d.showViewIn3d,
                 contactAlert = ContactAlert.entries.firstOrNull { it.id == m[K_ALERT] } ?: d.contactAlert,

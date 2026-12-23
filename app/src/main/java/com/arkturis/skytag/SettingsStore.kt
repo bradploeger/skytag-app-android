@@ -33,6 +33,7 @@ class SettingsStore(private val context: Context) {
             p[floatPreferencesKey(Settings.K_OFFSET)] = s.headingOffsetDeg
             p[booleanPreferencesKey(Settings.K_GROUND)] = s.showGround
             p[booleanPreferencesKey(Settings.K_LOW_POWER)] = s.lowPower
+            p[booleanPreferencesKey(Settings.K_CLOUDS)] = s.cloudCheck
             p[booleanPreferencesKey(Settings.K_ALLOW_3D)] = s.allow3d
             p[booleanPreferencesKey(Settings.K_VIEW_3D)] = s.showViewIn3d
             p[stringPreferencesKey(Settings.K_ALERT)] = s.contactAlert.id

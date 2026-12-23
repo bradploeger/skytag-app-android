@@ -229,7 +229,7 @@ fun SpotterScreen(
                     if (selected != null) {
                         DetailsWindow(
                             selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
-                            modifier = Modifier.padding(horizontal = 6.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp), clouds = sel?.clouds,
                             on3d = { if (vm.settings.allow3d) vm.open3d() else ask3d = true },
                         )
                     } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
