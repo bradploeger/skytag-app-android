@@ -173,12 +173,12 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
     }
 }
 
-/** A scope contact: a square centred on [c] with half-size [h], like the lock brackets in the camera view. */
+/** A scope contact: a square centred on [c] with half-size [h]. */
 private fun DrawScope.drawBox(color: Color, c: Offset, h: Float, style: DrawStyle = Fill) =
     drawRect(color, Offset(c.x - h, c.y - h), Size(2 * h, 2 * h), style = style)
 
 /**
- * Lock marker: square corner brackets around the target, sized by distance. A box tolerates the
+ * Lock marker: cut-corner brackets around the target, sized by distance. A box tolerates the
  * small lag while the heading catches up in a turn better than pointers aimed at a single spot.
  */
 fun DrawScope.drawScopeTarget(p: Projected, selected: Boolean, withLabel: Boolean, near: Float, c: PfdColors, tm: TextMeasurer) {

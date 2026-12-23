@@ -308,13 +308,15 @@ private fun DrawScope.drawTarget(
     drawText(t3, topLeft = Offset(left, top + t1.size.height + t2.size.height))
 }
 
+/** Lock brackets: the four corners of a box, cut off like those of the labels and keys. */
 internal fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, stroke: Float, color: Color) {
     val l = c.x - half; val r = c.x + half; val t = c.y - half; val b = c.y + half
+    val cut = corner * 0.5f
     val path = Path().apply {
-        moveTo(l, t + corner); lineTo(l, t); lineTo(l + corner, t)
-        moveTo(r - corner, t); lineTo(r, t); lineTo(r, t + corner)
-        moveTo(r, b - corner); lineTo(r, b); lineTo(r - corner, b)
-        moveTo(l + corner, b); lineTo(l, b); lineTo(l, b - corner)
+        moveTo(l, t + corner); lineTo(l, t + cut); lineTo(l + cut, t); lineTo(l + corner, t)
+        moveTo(r - corner, t); lineTo(r - cut, t); lineTo(r, t + cut); lineTo(r, t + corner)
+        moveTo(r, b - corner); lineTo(r, b - cut); lineTo(r - cut, b); lineTo(r - corner, b)
+        moveTo(l + corner, b); lineTo(l + cut, b); lineTo(l, b - cut); lineTo(l, b - corner)
     }
     drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Square))
 }
