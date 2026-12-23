@@ -25,8 +25,8 @@ data class ScreenPoint(
  */
 class Projector(
     private val rotation: FloatArray,
-    private val width: Float,
-    private val height: Float,
+    val width: Float,
+    val height: Float,
     /** Focal length in screen pixels. */
     private val focalPx: Float,
 ) {

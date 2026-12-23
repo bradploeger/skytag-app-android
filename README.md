@@ -35,7 +35,7 @@ apps since 31 Aug 2026).
 | Geodesy (WGS84 → East-North-Up) and camera projection | `geo/Geo.kt`, `geo/Projector.kt` |
 | Colour schemes, softkeys, panel style | `ui/Pfd.kt` |
 | Overlay drawing (brackets, lock markers, data tags, horizon, edge chevrons) | `ui/SkyOverlay.kt` |
-| Vector Scope (3D fan scope) | `ui/Scope.kt` |
+| 3D scope and lock markers | `ui/Scope.kt` |
 | 3D view: screen, web view, and messages to the page | `ui/Airspace3dScreen.kt`, `view3d/AirspaceWeb.kt`, `view3d/AirspaceBridge.kt` |
 | Screens and panels | `ui/SpotterScreen.kt`, `ui/Panels.kt`, `ui/IntroScreen.kt` |
 
@@ -43,32 +43,31 @@ Every 5 seconds while the app is on screen (20 in low power mode), it asks the f
 your 0.1° grid cell, then works out on the phone where each one is relative to your exact position,
 moves aircraft with a forecast along their path between updates (others stay where they were last
 reported), and projects them onto the screen using the camera's real focal length. On the Minimal skin, off-screen aircraft get arrows at the screen edge; pick one from
-**Nearby** and an arrow guides you to it.
+**CONTACTS** and an arrow guides you to it.
 
-**Display skins** (SETUP → DISPLAY SKIN), all in any of the five colour schemes (`ui/Pfd.kt`):
-- **Vector Scope** (default): an original retro space-sim cockpit look (`ui/Scope.kt`). A DRADIS-style 3D scope
-  at the bottom of the screen, on a tilted ground plane. The forward 120° is a large fan: an aircraft's
-  spot on the plane gives its azimuth and distance, and a stalk rising from it gives its elevation angle
-  (square-root scaled; dashed and hanging down below the horizon). The other 240° is a small disc behind you with plain marks. Contacts are squares that grow as traffic gets closer. An arch-shaped sweep rises from
-  you over a bearing and scans back and forth across the fan; the sun and moon stand on the rim
-  (`docs/scope-3d-preview.png`). The scope spans the full width, with the feed status
-  bottom left and the traffic count bottom right as plain text. Four-arrow lock markers in the view.
-- **Minimal**: corner brackets and data tags that grow as traffic gets closer, a small centre cross and
-  a data bar across the top, with no scope.
+**Look.** Every screen uses one design, modelled on a DRADIS console and matched to Airspace 3D: dark panels with cut
+corners, fixed-width readouts, condensed labels, and lower-case units ("4,500 ft", "9.6 nm"). The pieces are in `ui/Pfd.kt`
+(`pfdPanel`, `Softkey`, `PfdSheet`, `Readout`, `monoText`, `condensedText`); build new screens from them rather than from
+stock Material components. There are six colour schemes. The fonts are Barlow Semi Condensed and JetBrains Mono (SIL Open
+Font License; the licences are in `app/src/main/assets/airspace/vendor/fonts/`).
 
-(An earlier G1000 PFD skin with azimuth and elevation tapes was retired: the 3D scope shows the same
-information more usefully. A saved "pfd" skin opens as the Vector Scope.)
+**Displays** (SETUP → DISPLAY):
+- **DRADIS** (default, `ui/Scope.kt`): a 3D scope across the bottom of the screen, drawn as an oval volume with you at its
+  centre. The flat oval through the middle is your level: up is where the phone points, contacts behind you are in the near
+  half, and the brighter part of the rim is what the camera sees. Contacts are squares that grow as traffic gets
+  closer, on stalks that show elevation angle (square-root scaled; dashed and hanging down below the horizon). A ring turns
+  around you like a radar sweep and contacts light up as it passes. The sun and moon sit on the outside.
+- **Minimal**: corner brackets and data tags, a small centre cross and a data bar across the top, with no scope.
 
-On every skin the main screen has only NRST and SETUP (plus CAM while the camera is off); range and
-ground traffic are set in Setup.
+The main screen has only CONTACTS and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
+Setup.
 
-<img src="docs/scope-skin-preview.png" width="300" alt="Design preview of the Vector Scope skin">
+**Aircraft models.** The details card shows a turning model of the aircraft's class, the same shapes as Airspace 3D
+(`ui/ModelView.kt`). After rebuilding the 3D page, run `node scripts/build-models.js` to update them.
 
-*Vector Scope design preview (drawn from the same sizes as the code; not a device screenshot).*
+<img src="docs/ui-preview.png" width="300" alt="SkyTag with an aircraft selected"> <img src="docs/setup-preview.png" width="300" alt="Setup">
 
-<img src="docs/ui-preview.png" width="300" alt="Design preview of the SkyTag display">
-
-*Design preview (drawn from the same layout values; not a device screenshot).*
+*Rendered from the app's own code with made-up traffic and no camera; not device screenshots.*
 
 **3D view.** Tap an aircraft, then VIEW IN 3D, to see it among the traffic, FAA airspace, charts and terrain
 around you. This is [Airspace 3D](https://bradploeger.com/tools/airspace/) in its app mode, bundled in
@@ -89,7 +88,7 @@ the real disc. The first sighting, near the centre, sets the compass correction;
 one, with the body in a target circle above or below the centre, sets the scale
 (`geo/Calibration.kt`). Setup → SHOW SUN AND MOON (on by default) marks both in the main view, so a
 compass that has drifted is obvious: if the marker isn't on the real disc, aircraft labels are off by
-the same amount. The Vector Scope marks the sun and moon on its rim at their compass direction.
+the same amount. The scope marks the sun and moon at their direction and height.
 
 **Battery.** The overlay and scope redraw at most 15 times a second rather than at the
 display's full rate (up to 120 Hz), and the app asks for a 60 Hz display mode. The camera preview uses
@@ -99,12 +98,13 @@ with Battery Saver) polls every 20 s instead of 5 s and takes a location every 6
 
 **Traffic filters.** Setup → HIDE TRAFFIC BELOW (off, 1°, 2°, 3°, 5° or 8°) leaves off aircraft lower in
 the sky than the cutoff, such as approaches to a nearby airport hidden by buildings and trees; the
-angle already accounts for distance. A selected aircraft always shows, and the NRST list shows
+angle already accounts for distance. A selected aircraft always shows, and the contact list shows
 everything. When the phone's GPS says you're moving faster than about 60 kt, an aircraft within a
 quarter mile and 500 ft of you is taken to be the one you're riding in and left off
 (`geo/TrafficFilter.kt`). When the app opens with the sun or moon up, it offers a sighting; untick "Ask me each
 time" to stop that, or switch it in Setup → ASK TO SIGHT WHEN THE APP OPENS. The preview exposure is turned
-down while sighting so the disc is easier to see. Nothing is fetched for this. The compass and scale
+down while sighting so the disc is easier to see, and SkyTag moves the marker onto a bright spot at the right height in
+the sky (`geo/SkyLock.kt`); check it and press SET or Volume Up, or drag the marker yourself. Nothing is fetched for this. The compass and scale
 sliders remain in Setup for manual adjustment.
 
 ## Privacy design
@@ -134,8 +134,9 @@ anywhere in the system.
   Google Drive backup; uninstalling deletes them; Setup → RESET ALL SETTINGS clears them.
 - **The 3D view** is the one part that contacts anyone else: the FAA's map services (hosted by Esri), USGS, Amazon Web
   Services (terrain), `tfr.arkturis.com` and, if that is down, GitHub (the same nationwide TFR list). It asks before the
-  first use. They see the phone's IP address and map requests for the area around the grid cell, never the exact
-  position or the aircraft tapped; dragging doesn't load another area. Any other server is refused
+  first use. They see the phone's IP address and map requests for the area around the selected aircraft, rounded
+  to 0.1°. The user's own grid cell is never sent to them. The aircraft can be up to about 50 nm away, so the request does
+  hint at the wider region. Any other server is refused
   (`AirspaceBridge.ALLOWED_HOSTS`), and all code is bundled. It sends `SkyTag/1` as its User-Agent, keeps no cookies or page
   storage, and wipes its map cache when it opens and closes (and at the next launch, if the app was killed). WebView
   usage metrics and Safe Browsing lookups are switched off.
@@ -143,7 +144,8 @@ anywhere in the system.
   `LocationManager`.
 - Release builds strip all `android.util.Log` calls (R8 rule in `proguard-rules.pro`).
 - HTTPS only; user-installed certificate authorities are not trusted.
-- Camera: preview only. No capture or analysis use case is bound.
+- Camera: preview only, with no capture use case bound. While sighting the sun or moon, the picture on screen is checked on
+  the phone for a bright spot (`camera/CameraPreview.kt`, `geo/SkyLock.kt`) and thrown away.
 
 **On the server** ([aircraft-position-forecaster](https://github.com/bradploeger/aircraft-position-forecaster))
 - Rounds every location to 0.1° again on arrival, writes no access log, and checks the TOTP without
@@ -160,7 +162,7 @@ outside the app's control.
 ## Before publishing on Google Play
 
 - **Name and icon.** Search both stores for apps already called SkyTag, and replace the placeholder icon.
-- **Data safety form.** The 3D view sends map requests for the rough area to FAA/Esri, USGS and AWS servers; check whether
+- **Data safety form.** The 3D view sends map requests for the area around the selected aircraft to FAA/Esri, USGS and AWS servers; check whether
   Play counts that as *shared* approximate location. Otherwise: declare *Approximate location* as collected (it is sent off the device),
   processed ephemerally, not stored, required for core functionality, encrypted in transit. Declare no
   other data types. Precise location is used only on the device, which Play doesn't count as

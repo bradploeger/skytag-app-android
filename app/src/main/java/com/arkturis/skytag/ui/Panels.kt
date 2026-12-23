@@ -19,19 +19,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -41,134 +41,126 @@ import com.arkturis.skytag.Settings
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.OrientationTracker
 import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.data.Models
 import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.geo.Enu
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Inset window for the selected target, styled like a G1000 traffic/info window. Not modal, so the view stays live. */
+/**
+ * The selected aircraft. Not modal, so the view behind stays live. The 3D view leaves out [on3d], and with it the
+ * model, since the scene already shows the aircraft.
+ */
 @Composable
 fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, modifier: Modifier = Modifier, on3d: (() -> Unit)? = null) {
     val c = LocalPfd.current
     val ctx = LocalContext.current
+    val color = trafficColor(ac, true, c)
     val flight = Names.flight(ac.callsign)
     val maxH = (LocalConfiguration.current.screenHeightDp * 0.42f).dp
-    Column(modifier.fillMaxWidth().heightIn(max = maxH).pfdPanel(c, highlight = c.selected)) {
-        // Title bar
+    Column(modifier.fillMaxWidth().heightIn(max = maxH).pfdPanel(c, highlight = color)) {
         Row(
-            Modifier.fillMaxWidth().background(c.border.copy(alpha = 0.35f)).padding(start = 10.dp),
+            Modifier.fillMaxWidth().background(color.copy(alpha = 0.12f)).padding(start = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("TARGET", style = pfdText(11, c.text, bold = false))
-            Spacer(Modifier.width(8.dp))
-            Text(flight ?: ac.label, style = pfdText(17, trafficColor(ac, true, c)), modifier = Modifier.weight(1f))
-            Softkey("CLR", Modifier.width(64.dp), onClick = onClose)
+            Text(flight ?: ac.label, style = monoText(15, color), modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+            CloseKey(onClose)
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(Names.type(ac), style = pfdText(15, c.text))
-            if (flight == null && ac.operator != null) Text(ac.operator.uppercase(), style = pfdText(12, c.text, bold = false))
-            val emergency = when {
-                ac.squawk == "7700" || ac.emergency == "general" -> "EMERGENCY 7700"
-                ac.squawk == "7600" || ac.emergency == "nordo" -> "RADIO FAILURE 7600"
-                ac.squawk == "7500" || ac.emergency == "unlawful" -> "UNLAWFUL INTERFERENCE 7500"
-                ac.emergency != null -> "EMERGENCY ${ac.emergency.uppercase()}"
-                else -> null
-            }
-            if (emergency != null) {
-                Text(emergency, style = pfdText(13, Color.Black), modifier = Modifier.padding(top = 4.dp).background(c.warning).padding(horizontal = 6.dp, vertical = 2.dp))
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(Names.type(ac), style = condensedText(15, c.text, strong = true))
+                    if (flight == null && ac.operator != null) Text(ac.operator, style = condensedText(12, c.text))
+                    if (ac.military) Text("MILITARY", style = monoText(12, c.special))
+                    val age = ((nowMs - ac.reportTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)
+                    Text("Reported $age s ago", style = condensedText(11, c.text.copy(alpha = 0.7f)))
+                    emergencyText(ac)?.let {
+                        Text(it, style = monoText(12, Color.Black), modifier = Modifier.padding(top = 4.dp).background(c.warning).padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                }
+                if (on3d != null) ModelView(Models.shapeOf(ac), color, c, Modifier.size(168.dp, 100.dp))
             }
             if (enu != null) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    BigField("DIST", Fmt.distShort(enu.groundDistM))
-                    BigField("AZ", Fmt.azLabel(enu.bearingDeg.roundToInt()).let { if (it.first().isDigit()) "$it°" else "$it ${Fmt.deg(enu.bearingDeg)}" })
-                    BigField("EL", Fmt.elLabel(enu.elevationDeg.roundToInt()) + "°")
+                Row(Modifier.fillMaxWidth()) {
+                    val f = Modifier.weight(1f)
+                    Readout("DISTANCE", Fmt.distShort(enu.groundDistM), f)
+                    Readout("BEARING", "${Fmt.cardinal(enu.bearingDeg)} ${Fmt.deg(enu.bearingDeg)}", f)
+                    Readout("ELEVATION", Fmt.elLabel(enu.elevationDeg.roundToInt()) + "°", f)
                 }
             }
-            DataRow("ALT", if (ac.onGround) "GROUND" else Fmt.alt(ac.altBaroFt ?: ac.altGeomFt))
-            if (ac.altGeomFt != null && ac.altBaroFt != null && !ac.onGround) DataRow("GPS ALT", Fmt.alt(ac.altGeomFt))
-            DataRow("VS", Fmt.vrate(ac.verticalRateFpm).uppercase())
-            DataRow("GS", Fmt.speed(ac.groundSpeedKt).uppercase())
-            DataRow("TRK", ac.trackDeg?.let { "${Fmt.deg(it)} ${Fmt.cardinal(it)}" } ?: "---")
-            if (flight != null) DataRow("CALL", ac.label)
-            DataRow("REG", ac.registration ?: "---")
-            DataRow("TYPE", ac.typeCode ?: "---")
-            ac.year?.let { DataRow("BUILT", it) }
-            DataRow("SQK", ac.squawk ?: "---")
-            DataRow("ICAO", ac.hex.uppercase(Locale.US))
-            DataRow("SRC", Fmt.source(ac.source).uppercase())
-            DataRow("AGE", "${((nowMs - ac.reportTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)}S")
-            if (ac.military) DataRow("FLAG", "MILITARY")
-            Spacer(Modifier.height(6.dp))
-            if (on3d != null) {
-                Softkey("VIEW IN 3D", Modifier.fillMaxWidth(), onClick = on3d)
-                Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth()) {
+                val f = Modifier.weight(1f)
+                Readout("ALTITUDE", if (ac.onGround) "Ground" else Fmt.alt(ac.displayAltFt), f)
+                Readout("VERTICAL SPEED", if (ac.onGround) "—" else Fmt.vrate(ac.verticalRateFpm), f)
+                Readout("GROUND SPEED", Fmt.speed(ac.groundSpeedKt), f)
             }
-            Softkey("TRACK ON GLOBE.ADSB.LOL", Modifier.fillMaxWidth()) {
-                // Opens the public tracker for this aircraft only. The link carries the aircraft's
-                // ICAO address, never the user's location.
-                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://globe.adsb.lol/?icao=${ac.hex}")))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (on3d != null) Softkey("VIEW IN 3D", Modifier.weight(1f), onClick = on3d)
+                Softkey("GLOBE.ADSB.LOL", Modifier.weight(1f)) {
+                    // Opens the public tracker for this aircraft only. The link carries the aircraft's
+                    // ICAO address, never the user's location.
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://globe.adsb.lol/?icao=${ac.hex}")))
+                }
             }
         }
     }
 }
 
+private fun emergencyText(ac: Aircraft): String? = when {
+    ac.squawk == "7700" || ac.emergency == "general" -> "EMERGENCY 7700"
+    ac.squawk == "7600" || ac.emergency == "nordo" -> "RADIO FAILURE 7600"
+    ac.squawk == "7500" || ac.emergency == "unlawful" -> "UNLAWFUL INTERFERENCE 7500"
+    ac.emergency != null -> "EMERGENCY ${ac.emergency.uppercase()}"
+    else -> null
+}
+
+/** The key in the corner of a window that closes it. */
 @Composable
-private fun BigField(label: String, value: String) {
+internal fun CloseKey(onClose: () -> Unit) {
     val c = LocalPfd.current
-    Column {
-        Text(label, style = pfdText(10, c.text, bold = false))
-        Text(value, style = pfdText(18, c.value))
+    Box(Modifier.clickable(role = Role.Button, onClick = onClose).padding(horizontal = 14.dp).heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+        Text("CLOSE", style = monoText(12, c.text))
     }
 }
 
-@Composable
-private fun DataRow(label: String, value: String) {
-    val c = LocalPfd.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(72.dp), style = pfdText(12, c.text, bold = false))
-        Text(value, style = pfdText(14, c.value))
-    }
-}
-
-/** Nearest-traffic list, laid out like a G1000 NRST page. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Everything in range, nearest first. */
 @Composable
 fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val c = LocalPfd.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
-        Column(Modifier.padding(horizontal = 12.dp)) {
-            Text("NEAREST TRAFFIC", style = pfdText(16, c.target))
-            Text("SELECT A TARGET AND THE DISPLAY WILL POINT YOU TO IT", style = pfdText(11, c.text, bold = false))
-            Spacer(Modifier.height(8.dp))
+    PfdSheet("Contacts", onDismiss, "Nearest first. Tap one and the display points you to it.", scroll = false) {
+        Column {
             Row(Modifier.fillMaxWidth().background(c.border.copy(alpha = 0.3f)).padding(horizontal = 6.dp, vertical = 3.dp)) {
-                listOf("IDENT" to 1.3f, "TYPE" to 1f, "ALT" to 1f, "DIST" to 0.9f, "AZ / EL" to 1.1f).forEach { (h, w) ->
+                listOf("CONTACT" to 1.35f, "TYPE" to 0.8f, "ALTITUDE" to 1f, "DISTANCE" to 1.05f, "BRG / ELEV" to 1.2f).forEach { (h, w) ->
                     Text(h, Modifier.weight(w), style = pfdText(11, c.text, bold = false))
                 }
             }
         }
         val sorted = items.sortedBy { it.enu.groundDistM }
         if (sorted.isEmpty()) {
-            Text("NO TRAFFIC IN RANGE", Modifier.padding(16.dp), style = pfdText(13, c.advisory))
+            Text("NO CONTACTS IN RANGE", style = pfdText(13, c.advisory))
         }
-        LazyColumn(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+        LazyColumn {
             items(sorted, key = { it.ac.hex }) { p ->
                 val ac = p.ac
                 val sel = ac.hex == selectedHex
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (sel) Modifier.border(1.dp, c.selected) else Modifier)
+                        .then(if (sel) Modifier.background(c.selected.copy(alpha = 0.15f)) else Modifier)
                         .clickable { onPick(ac.hex) }
                         .padding(horizontal = 6.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(ac.label, Modifier.weight(1.3f), style = pfdText(14, trafficColor(ac, sel, c)), maxLines = 1)
-                    Text(ac.typeCode ?: "---", Modifier.weight(1f), style = pfdText(13, c.text), maxLines = 1)
-                    Text(if (ac.onGround) "GND" else Fmt.altShort(ac.displayAltFt), Modifier.weight(1f), style = pfdText(13, c.value), maxLines = 1)
-                    Text(Fmt.distShort(p.enu.groundDistM), Modifier.weight(0.9f), style = pfdText(13, c.value), maxLines = 1)
+                    Text(ac.label, Modifier.weight(1.35f), style = pfdText(13, trafficColor(ac, sel, c)), maxLines = 1)
+                    Text(ac.typeCode ?: "—", Modifier.weight(0.8f), style = monoText(12, c.text, bold = false), maxLines = 1)
+                    Text(if (ac.onGround) "GND" else Fmt.altShort(ac.displayAltFt), Modifier.weight(1f), style = pfdText(12, c.value), maxLines = 1)
+                    Text(Fmt.distShort(p.enu.groundDistM), Modifier.weight(1.05f), style = pfdText(12, c.value), maxLines = 1)
                     Text(
                         "${Fmt.deg(p.enu.bearingDeg)} ${Fmt.elLabel(p.enu.elevationDeg.roundToInt())}°",
-                        Modifier.weight(1.1f), style = pfdText(13, c.value), maxLines = 1,
+                        Modifier.weight(1.2f), style = pfdText(12, c.value), maxLines = 1,
                     )
                 }
             }
@@ -179,7 +171,6 @@ fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -
 /** Range choices in Setup, in nautical miles. */
 private val RANGE_PRESETS = listOf(5f, 10f, 15f, 20f, 25f, 30f, 40f)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     settings: Settings,
@@ -194,46 +185,24 @@ fun SettingsSheet(
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text("SETUP", style = pfdText(18, c.target))
-            Text(
-                "SETTINGS ARE SAVED ON THIS PHONE ONLY AND NEVER SENT ANYWHERE.",
-                style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
+    PfdSheet("Setup", onDismiss, "Saved on this phone only and never sent anywhere.") {
+            Section("STATUS")
+            ValueRow(
+                "GPS accuracy", gpsAccuracyM?.let { "\u00B1${it.roundToInt()} m" } ?: "NO FIX",
+                if (gpsAccuracyM == null || gpsAccuracyM > 200f) c.advisory else c.value,
             )
 
-            Section("STATUS")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("GPS ACCURACY", Modifier.weight(1f), style = pfdText(13, c.text))
-                Text(
-                    gpsAccuracyM?.let { "\u00B1${it.roundToInt()} M" } ?: "NO FIX",
-                    style = pfdText(13, if (gpsAccuracyM == null || gpsAccuracyM > 200f) c.advisory else c.value),
-                )
-            }
-
             Section("POWER")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("LOW POWER MODE", style = pfdText(13, c.text))
-                    Text(
-                        if (systemPowerSave) "On now because Battery Saver is on." else
-                            "Checks for traffic every 20 s instead of 5 s and takes a location fix every 60 s " +
-                                "instead of 10 s. Turns on by itself with Battery Saver.",
-                        style = pfdText(11, if (systemPowerSave) c.advisory else c.text.copy(alpha = 0.7f), bold = false),
-                    )
-                }
-                Switch(
-                    checked = settings.lowPower || systemPowerSave, enabled = !systemPowerSave,
-                    onCheckedChange = { onChange(settings.copy(lowPower = it)) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
-                )
-            }
+            SwitchRow(
+                "Low power mode", settings.lowPower || systemPowerSave, enabled = !systemPowerSave,
+                note = if (systemPowerSave) "On now because Battery Saver is on." else
+                    "Checks for traffic every 20 s instead of 5 s and takes a location fix every 60 s " +
+                        "instead of 10 s. Turns on by itself with Battery Saver.",
+                noteColor = if (systemPowerSave) c.advisory else null,
+            ) { onChange(settings.copy(lowPower = it)) }
 
             Section("TRAFFIC")
-            Text("RANGE  ${settings.rangeNm.roundToInt()}NM", style = pfdText(13, c.value))
+            ValueRow("Range", "${settings.rangeNm.roundToInt()} nm")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 RANGE_PRESETS.forEach { r ->
                     Softkey("${r.roundToInt()}", Modifier.weight(1f), active = settings.rangeNm.roundToInt() == r.roundToInt()) {
@@ -241,10 +210,7 @@ fun SettingsSheet(
                     }
                 }
             }
-            Text(
-                "HIDE TRAFFIC BELOW  " + if (settings.minElevationDeg <= 0f) "OFF" else "${settings.minElevationDeg.roundToInt()}°",
-                style = pfdText(13, c.value),
-            )
+            ValueRow("Hide traffic below", if (settings.minElevationDeg <= 0f) "OFF" else "${settings.minElevationDeg.roundToInt()}°")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TrafficFilter.MIN_ELEVATION_STEPS.forEach { e ->
                     Softkey(if (e <= 0f) "OFF" else "${e.roundToInt()}°", Modifier.weight(1f), active = settings.minElevationDeg == e) {
@@ -254,23 +220,17 @@ fun SettingsSheet(
             }
             Text(
                 "Leaves off aircraft lower in the sky than this, such as traffic near the horizon hidden behind " +
-                    "buildings or trees. A selected aircraft still shows, and the NRST list shows everything.",
+                    "buildings or trees. A selected aircraft still shows, and the contact list shows everything.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("SHOW TRAFFIC ON THE GROUND", Modifier.weight(1f), style = pfdText(13, c.text))
-                Switch(
-                    checked = settings.showGround, onCheckedChange = { onChange(settings.copy(showGround = it)) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
-                )
-            }
+            SwitchRow("Show traffic on the ground", settings.showGround) { onChange(settings.copy(showGround = it)) }
 
-            Section("DISPLAY SKIN")
+            Section("DISPLAY")
             Skin.entries.forEach { sk ->
                 SkinRow(sk, selected = sk.id == settings.skinId) { onChange(settings.copy(skinId = sk.id)) }
             }
 
-            Section("DISPLAY COLORS")
+            Section("COLORS")
             PfdPalettes.all.forEach { p ->
                 PaletteRow(p, selected = p.id == settings.paletteId) { onChange(settings.copy(paletteId = p.id)) }
             }
@@ -283,39 +243,24 @@ fun SettingsSheet(
                 style = pfdText(12, c.text, bold = false),
             )
             Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("SHOW SUN AND MOON", style = pfdText(13, c.text))
-                    Text(
-                        "Marks them in the main view. If a marker isn't on the real sun or moon, aircraft labels " +
-                            "are off by the same amount: time to sight again.",
-                        style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
-                    )
-                }
-                Switch(
-                    checked = settings.showSunMoon, onCheckedChange = { onChange(settings.copy(showSunMoon = it)) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("ASK TO SIGHT WHEN THE APP OPENS", Modifier.weight(1f), style = pfdText(13, c.text))
-                Switch(
-                    checked = settings.askSightOnLaunch, onCheckedChange = { onChange(settings.copy(askSightOnLaunch = it)) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = c.target, checkedThumbColor = Color.Black),
-                )
-            }
+            SwitchRow(
+                "Show the sun and moon", settings.showSunMoon,
+                note = "Marks them in the main view. If a marker isn't on the real sun or moon, aircraft labels " +
+                    "are off by the same amount: time to sight again.",
+            ) { onChange(settings.copy(showSunMoon = it)) }
+            SwitchRow("Ask to sight when the app opens", settings.askSightOnLaunch) { onChange(settings.copy(askSightOnLaunch = it)) }
             Text(
                 "Or adjust by hand: point at an aircraft you can see. If its marker sits to one side, adjust the " +
                     "compass. If markers are right in the middle but drift apart toward the edges, adjust the scale.",
                 style = pfdText(12, c.text, bold = false),
             )
-            Text("COMPASS  ${String.format(Locale.US, "%+.0f", settings.headingOffsetDeg)}°", style = pfdText(13, c.value))
+            ValueRow("Compass", "${String.format(Locale.US, "%+.0f", settings.headingOffsetDeg)}°")
             Slider(
                 value = settings.headingOffsetDeg,
                 onValueChange = { onChange(settings.copy(headingOffsetDeg = it.roundToInt().toFloat())) },
                 valueRange = -30f..30f, colors = sliderColors,
             )
-            Text("SCALE  ${String.format(Locale.US, "%.2f", settings.scale)}×", style = pfdText(13, c.value))
+            ValueRow("Scale", "${String.format(Locale.US, "%.2f", settings.scale)}×")
             Slider(
                 value = settings.scale,
                 onValueChange = { onChange(settings.copy(scale = (it * 100).roundToInt() / 100f)) },
@@ -333,9 +278,9 @@ fun SettingsSheet(
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
-                "The 3D view also loads maps, airspace and terrain for that same rounded area from the FAA, Esri, the U.S. " +
-                    "Geological Survey and Amazon Web Services, which can see your IP address. It asks before the first " +
-                    "use. Its map cache is wiped when you leave it.",
+                "The 3D view also loads maps, airspace and terrain from the FAA, Esri, the U.S. Geological Survey and Amazon " +
+                    "Web Services. It asks for the area around the aircraft you picked, not yours, but they can see your IP " +
+                    "address. It asks you before the first use. Its map cache is wiped when you leave it.",
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
@@ -366,7 +311,6 @@ fun SettingsSheet(
             Softkey("READ MY MANIFESTO  ›", Modifier.fillMaxWidth(), onClick = onManifesto)
             Spacer(Modifier.height(10.dp))
             Softkey("RESET ALL SETTINGS", Modifier.fillMaxWidth(), onClick = onReset)
-        }
     }
 }
 
@@ -376,10 +320,41 @@ internal const val MANIFESTO_URL = "https://bradploeger.com/manifesto/"
 @Composable
 private fun Section(title: String) {
     val c = LocalPfd.current
-    Text(
-        title, style = pfdText(13, c.target),
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp).background(c.border.copy(alpha = 0.25f)).padding(horizontal = 6.dp, vertical = 3.dp),
-    )
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = monoText(12, c.target))
+        Box(Modifier.padding(start = 8.dp).weight(1f).height(1.dp).background(c.border))
+    }
+}
+
+/** A setting that's on or off. */
+@Composable
+internal fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, note: String? = null, noteColor: Color? = null, onChange: (Boolean) -> Unit) {
+    val c = LocalPfd.current
+    Row(
+        Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = condensedText(14, c.text, strong = true))
+            if (note != null) Text(note, style = condensedText(11, noteColor ?: c.text.copy(alpha = 0.7f)))
+        }
+        // Cut corners like the keys, instead of the stock rounded switch.
+        val edge = if (checked) c.target else c.border
+        Box(
+            Modifier.alpha(if (enabled) 1f else 0.4f).size(50.dp, 26.dp).clip(KeyShape)
+                .background(if (checked) c.target.copy(alpha = 0.25f) else Color.Transparent).border(1.dp, edge, KeyShape).padding(4.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+        ) { Box(Modifier.size(20.dp, 18.dp).clip(CutCornerShape(4.dp)).background(edge)) }
+    }
+}
+
+/** A setting's name with its value at the right. */
+@Composable
+private fun ValueRow(title: String, value: String, color: Color = LocalPfd.current.value) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = condensedText(14, LocalPfd.current.text, strong = true))
+        Text(value, style = monoText(13, color))
+    }
 }
 
 /** One display skin option. */
@@ -389,17 +364,16 @@ private fun SkinRow(sk: Skin, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, if (selected) c.selected else c.border.copy(alpha = 0.5f))
-            .background(Color.Black)
+            .pfdPanel(c, highlight = if (selected) c.target else c.border.copy(alpha = 0.6f))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(sk.title.uppercase(), style = if (sk == Skin.SCOPE) monoText(14, c.target) else pfdText(14, c.target))
+            Text(sk.title.uppercase(), style = monoText(13, c.target))
             Text(sk.blurb, style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false))
         }
-        Text(if (selected) "ACTIVE" else "", style = pfdText(11, c.selected), textAlign = TextAlign.End)
+        Text(if (selected) "ACTIVE" else "", style = pfdText(11, c.target), textAlign = TextAlign.End)
     }
 }
 
@@ -410,8 +384,7 @@ private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, if (selected) c.selected else c.border.copy(alpha = 0.5f))
-            .background(Color.Black)
+            .pfdPanel(c, highlight = if (selected) c.target else c.border.copy(alpha = 0.6f))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -420,8 +393,8 @@ private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
             Box(Modifier.padding(end = 4.dp).size(14.dp).background(col))
         }
         Spacer(Modifier.width(10.dp))
-        Text(p.name.uppercase(), Modifier.weight(1f), style = pfdText(14, p.target))
-        Text(if (selected) "ACTIVE" else "", style = pfdText(11, c.selected), textAlign = TextAlign.End)
+        Text(p.name.uppercase(), Modifier.weight(1f), style = monoText(13, p.target))
+        Text(if (selected) "ACTIVE" else "", style = pfdText(11, c.target), textAlign = TextAlign.End)
     }
 }
 
@@ -429,7 +402,6 @@ private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
  * How to calibrate the compass, with the phone's own compass status shown live so you can see when
  * it has worked.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: () -> Unit, onSight: () -> Unit = {}) {
     val c = LocalPfd.current
@@ -442,12 +414,7 @@ fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: ()
         poor -> c.warning
         else -> c.advisory
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("CALIBRATING THE COMPASS", style = pfdText(18, c.target))
+    PfdSheet("Calibrating the compass", onDismiss) {
             Column(Modifier.fillMaxWidth().pfdPanel(c, highlight = statusColor).padding(10.dp)) {
                 Text("LIVE STATUS", style = pfdText(10, c.text, bold = false))
                 Text("COMPASS  ${OrientationTracker.accuracyLabel(acc)}", style = pfdText(16, statusColor))
@@ -483,7 +450,6 @@ fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: ()
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
             Softkey("CLOSE", Modifier.fillMaxWidth(), onClick = onDismiss)
-        }
     }
 }
 

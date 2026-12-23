@@ -1,7 +1,8 @@
 package com.arkturis.skytag.ui
 
+import android.graphics.Bitmap
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,12 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,20 +22,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
 import com.arkturis.skytag.Settings
+import com.arkturis.skytag.camera.PreviewReader
 import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.Calibration
 import com.arkturis.skytag.geo.Enu
+import com.arkturis.skytag.geo.BrightSpots
 import com.arkturis.skytag.geo.Projector
+import com.arkturis.skytag.geo.SkyLock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -48,8 +52,8 @@ import kotlin.math.sqrt
 
 /**
  * Compass calibration by sighting the Sun or Moon. The app draws the body where the compass says it
- * should be, at its true size and (for the Moon) phase; you drag that marker onto the real one in the
- * camera view and press SET. A second sighting with the body near the top or bottom edge sets the scale.
+ * should be, at its true size and (for the Moon) phase, looks for the real one in the camera picture and moves the marker
+ * onto it. You check it and press SET, or drag the marker yourself if it picked the wrong thing. A second sighting with the body near the top or bottom edge sets the scale.
  */
 class SightingSession(start: Astro.Body, val before: Settings) {
     enum class Step { HEADING, SCALE, DONE }
@@ -59,6 +63,49 @@ class SightingSession(start: Astro.Body, val before: Settings) {
     /** How far the user has dragged the marker from its predicted spot, in pixels. */
     var drag by mutableStateOf(Offset.Zero)
     var message by mutableStateOf<String?>(null)
+    /** The marker is on a bright spot the app found. */
+    var locked by mutableStateOf(false)
+    /** The user has dragged the marker, so the app leaves it alone. */
+    var byHand by mutableStateOf(false)
+
+    fun dragBy(delta: Offset) { drag += delta; byHand = true; locked = false }
+
+    /** Back to looking for the body, for a new step or the other body. */
+    fun restart() { drag = Offset.Zero; message = null; locked = false; byHand = false }
+}
+
+/** Width the camera picture is shrunk to before looking for the sun or moon. */
+private const val SEARCH_WIDTH = 360
+
+/** Keeps the marker on the real sun or moon, several times a second, until the user drags it or finishes. */
+@Composable
+fun AutoLock(session: SightingSession, frame: OverlayFrame, reader: PreviewReader) {
+    val view = LocalView.current
+    LaunchedEffect(session, session.body, session.step, session.byHand) {
+        if (session.byHand || session.step == SightingSession.Step.DONE) return@LaunchedEffect
+        val lock = SkyLock()
+        while (true) {
+            delay(200)
+            val sf = frame.sight?.takeIf { it.sight.body == session.body && it.sight.elevationDeg >= 1.0 }
+            val at = sf?.predicted
+            val picture = if (at != null) reader.picture() else null
+            if (sf == null || at == null || picture == null) { lock.reset(); session.locked = false; continue }
+            val spots = withContext(Dispatchers.Default) {
+                val h = (picture.height * SEARCH_WIDTH / picture.width).coerceAtLeast(1)
+                val small = Bitmap.createScaledBitmap(picture, SEARCH_WIDTH, h, true)
+                val px = IntArray(SEARCH_WIDTH * h)
+                small.getPixels(px, 0, SEARCH_WIDTH, 0, 0, SEARCH_WIDTH, h)
+                small.recycle(); picture.recycle()
+                BrightSpots.find(px, SEARCH_WIDTH, h).map { it.copy(x = it.x * sf.width / SEARCH_WIDTH, y = it.y * sf.height / h) }
+            }
+            val hit = lock.offer(spots, sf.projector, at.x, at.y, compassSet = session.step == SightingSession.Step.SCALE)
+            if (hit != null) {
+                session.drag = Offset(hit.x, hit.y) - at
+                if (!session.locked) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+            session.locked = hit != null
+        }
+    }
 }
 
 /** What the overlay last drew for a sighting, so a SET press can be turned into corrections. */
@@ -108,7 +155,7 @@ fun DrawScope.drawSighting(
         return
     }
     if (session.step == SightingSession.Step.SCALE) drawScaleTargets(p, name, c, tm)
-    drawBody(p, p0, sf.sight, sunDir, toSensor, sf.projector, pxPerDeg, col, ring = 22 * density, label = name, labelSize = 11, tm = tm)
+    drawBody(p, p0, sf.sight, sunDir, toSensor, sf.projector, pxPerDeg, col, ring = 22 * density, label = if (session.locked) "$name LOCKED" else name, labelSize = 11, tm = tm)
 }
 
 /** Where to put the body for the scale sighting, as a fraction of half the screen height from centre. */
@@ -272,21 +319,26 @@ fun SightingPanel(
                 if (current != null) {
                     val az = ((current.azimuthDeg.roundToInt() % 360) + 360) % 360
                     val extra = if (current.body == Astro.Body.MOON) {
-                        "  ${(current.illuminated * 100).roundToInt()}% ${if (current.waxing) "WAXING" else "WANING"}"
+                        ", ${(current.illuminated * 100).roundToInt()}% ${if (current.waxing) "waxing" else "waning"}"
                     } else ""
-                    Text("AZ $az°  EL ${Fmt.elLabel(current.elevationDeg.roundToInt())}$extra", style = pfdText(12, c.value))
+                    Text("Bearing $az°, elevation ${Fmt.elLabel(current.elevationDeg.roundToInt())}°$extra", style = condensedText(12, c.value))
                 }
             }
         }
         val below = current != null && current.elevationDeg < 1.0
+        val how = when {
+            session.locked -> "Locked on. If the marker is on it, press SET or Volume Up."
+            session.byHand -> "Drag the marker onto it, hold still, and press SET or Volume Up."
+            else -> "SkyTag looks for it and locks on. If it can't, drag the marker onto it."
+        }
         val text = when {
             below -> "The ${if (session.body == Astro.Body.SUN) "sun" else "moon"} is below the horizon here. Try the other one."
             session.step == SightingSession.Step.HEADING ->
-                "Aim so the real ${bodyWord(session)} is near the crosshair. Drag the marker onto it, hold the phone still, and press SET."
+                "Aim the crosshair at the real ${bodyWord(session)}. $how"
             session.step == SightingSession.Step.SCALE ->
-                "Now tilt the phone until the real ${bodyWord(session)} sits in one of the dashed circles. Drag the marker onto it again and press SET, or skip."
-            else -> "Done. COMPASS ${String.format(java.util.Locale.US, "%+.0f", settings.headingOffsetDeg)}°, " +
-                "SCALE ${String.format(java.util.Locale.US, "%.2f", settings.scale)}×. Saved on this phone."
+                "Now tilt the phone until the real ${bodyWord(session)} sits in one of the dashed circles. $how Or skip this."
+            else -> "Done. Compass ${String.format(java.util.Locale.US, "%+.0f", settings.headingOffsetDeg)}°, " +
+                "scale ${String.format(java.util.Locale.US, "%.2f", settings.scale)}×. Saved on this phone."
         }
         Text(text, style = pfdText(12, c.text, bold = false))
         session.message?.let { Text(it, style = pfdText(12, c.advisory)) }
@@ -296,9 +348,8 @@ fun SightingPanel(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val k = Modifier.weight(1f)
             if (session.step != SightingSession.Step.DONE) {
-                Softkey("SUN", k, active = session.body == Astro.Body.SUN) { session.body = Astro.Body.SUN; session.drag = Offset.Zero; session.message = null }
-                Softkey("MOON", k, active = session.body == Astro.Body.MOON) { session.body = Astro.Body.MOON; session.drag = Offset.Zero; session.message = null }
-                Softkey("SET", k, enabled = !below, onClick = onSet)
+                Softkey(if (session.body == Astro.Body.SUN) "MOON" else "SUN", k) { session.body = if (session.body == Astro.Body.SUN) Astro.Body.MOON else Astro.Body.SUN; session.restart() }
+                Softkey("SET", k, active = session.locked && !below, enabled = !below, onClick = onSet)
                 if (session.step == SightingSession.Step.SCALE) Softkey("SKIP", k, onClick = onSkip)
                 Softkey("CANCEL", k, onClick = onCancel)
             } else {
@@ -330,7 +381,7 @@ fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings)
                 session.message = "The compass is more than 30° off. Do the figure 8 (see HELP) and try again."
                 return null
             }
-            session.drag = Offset.Zero
+            session.restart()
             session.step = SightingSession.Step.SCALE
             settings.copy(headingOffsetDeg = off.roundToInt().toFloat())
         }
@@ -344,7 +395,7 @@ fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings)
                     null
                 }
                 else -> {
-                    session.drag = Offset.Zero
+                    session.restart()
                     session.step = SightingSession.Step.DONE
                     settings.copy(scale = (s * 100).roundToInt() / 100f)
                 }
@@ -366,38 +417,21 @@ fun bodyToSight(nowMs: Long, lat: Double, lon: Double, heightM: Double): Astro.B
  * Asked when the app opens with the sun or moon up (Setup → ASK TO SIGHT WHEN THE APP OPENS).
  * Unticking "Ask me each time" turns the prompt off; Setup turns it back on.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LaunchSightSheet(body: Astro.Body, onSight: (askAgain: Boolean) -> Unit, onSkip: (askAgain: Boolean) -> Unit) {
     val c = LocalPfd.current
     var askAgain by remember { mutableStateOf(true) }
-    val word = if (body == Astro.Body.SUN) "SUN" else "MOON"
-    ModalBottomSheet(onDismissRequest = { onSkip(askAgain) }, containerColor = Color(0xF2050505), shape = RectangleShape) {
-        Column(
-            Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("LINE UP WITH THE $word?", style = pfdText(18, c.target))
-            Text(
-                "The ${word.lowercase()} is up. Phone compasses drift, and a quick sighting (about 20 seconds) " +
-                    "makes the aircraft labels line up with the real aircraft.",
-                style = pfdText(13, c.text, bold = false),
-            )
-            Row(
-                Modifier.fillMaxWidth().clickable { askAgain = !askAgain },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = askAgain, onCheckedChange = { askAgain = it },
-                    colors = CheckboxDefaults.colors(checkedColor = c.target, checkmarkColor = Color.Black, uncheckedColor = c.text),
-                )
-                Text("ASK ME EACH TIME", style = pfdText(13, c.text))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Softkey("SIGHT NOW", Modifier.weight(1f), active = true) { onSight(askAgain) }
-                Softkey("NOT NOW", Modifier.weight(1f)) { onSkip(askAgain) }
-            }
-            Text("You can change this any time in Setup.", style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false))
+    val word = if (body == Astro.Body.SUN) "sun" else "moon"
+    PfdSheet("Line up with the $word?", { onSkip(askAgain) }) {
+        Text(
+            "The $word is up. Phone compasses drift, and a quick sighting (about 20 seconds) " +
+                "makes the aircraft labels line up with the real aircraft.",
+            style = pfdText(13, c.text, bold = false),
+        )
+        SwitchRow("Ask me each time", askAgain, note = "You can change this any time in Setup.") { askAgain = it }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Softkey("SIGHT NOW", Modifier.weight(1f), active = true) { onSight(askAgain) }
+            Softkey("NOT NOW", Modifier.weight(1f)) { onSkip(askAgain) }
         }
     }
 }

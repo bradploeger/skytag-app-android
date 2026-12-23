@@ -22,6 +22,15 @@ class AirspaceBridgeTest {
         assertEquals("airspace.goTo({lat:40.7,lon:-74.0});", AirspaceBridge.goTo(cell))
     }
 
+    @Test fun areaFollowsTheAircraftOnlyWhenItGetsFar() {
+        val first = AirspaceBridge.center(null, 40.94, -73.61)
+        assertEquals(CoarseLocation.of(40.9, -73.6), first)
+        assertEquals(first, AirspaceBridge.center(first, 41.3, -73.6))           // 24 nm away
+        assertEquals(CoarseLocation.of(41.5, -73.6), AirspaceBridge.center(first, 41.5, -73.6))   // 36 nm away
+        val pacific = CoarseLocation.of(52.0, 179.9)
+        assertEquals(pacific, AirspaceBridge.center(pacific, 52.0, -179.9))      // across the date line
+    }
+
     @Test fun trafficTextSurvivesQuoting() {
         val body = "{\"ac\":[{\"flight\":\"A\\\"B'</script>\\\\\",\"r\":\"\u2028é\"}]}"
         val js = AirspaceBridge.setTraffic(body)

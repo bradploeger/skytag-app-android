@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.net.Uri
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -16,7 +17,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.TrafficStatus
 import com.arkturis.skytag.camera.CameraPreview
+import com.arkturis.skytag.camera.PreviewReader
 import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.sensors.LocationTracker
@@ -73,6 +75,7 @@ fun SpotterScreen(
     val location = remember { LocationTracker(ctx) { vm.onLocation(it) } }
     var lens by remember { mutableStateOf<LensInfo?>(null) }
     val frame = remember { OverlayFrame() }
+    val reader = remember { PreviewReader() }
     var showList by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showCompassHelp by remember { mutableStateOf(false) }
@@ -134,8 +137,8 @@ fun SpotterScreen(
         return
     }
 
-    Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF040A12))) {
-        if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null) { lens = it }
+    Box(Modifier.fillMaxSize().background(if (cameraGranted) Color.Black else Color(0xFF070C13))) {
+        if (cameraGranted) CameraPreview(Modifier.fillMaxSize(), lowExposure = sighting != null, reader = reader) { lens = it }
 
         SkyOverlay(
             vm = vm, orientation = orientation, lens = lens, cameraOn = cameraGranted, out = frame,
@@ -145,7 +148,7 @@ fun SpotterScreen(
                 .pointerInput(sighting) {
                     val s = sighting
                     // While sighting, dragging anywhere moves the sun/moon marker.
-                    if (s != null) detectDragGestures { change, delta -> change.consume(); s.drag += delta }
+                    if (s != null) detectDragGestures { change, delta -> change.consume(); s.dragBy(delta) }
                     else detectTapGestures { tap ->
                         val hit = frame.items
                             .filter { it.sp.onScreen }
@@ -157,7 +160,7 @@ fun SpotterScreen(
                 },
         )
 
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             val rightGutter = 6.dp
 
             Column(Modifier.fillMaxSize()) {
@@ -173,9 +176,23 @@ fun SpotterScreen(
 
                 val session = sighting
                 if (session != null) {
+                    AutoLock(session, frame, reader)
+                    val view = LocalView.current
+                    val set = {
+                        applySighting(session, frame.sight, vm.settings)?.let {
+                            vm.settings = it
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        Unit
+                    }
+                    // Volume Up presses SET, and then DONE, so you don't have to look away from the sky.
+                    DisposableEffect(session) {
+                        vm.onVolumeUp = { if (session.step == SightingSession.Step.DONE) sighting = null else set() }
+                        onDispose { vm.onVolumeUp = null }
+                    }
                     SightingPanel(
                         session, frame.sight?.sight, vm.settings,
-                        onSet = { applySighting(session, frame.sight, vm.settings)?.let { vm.settings = it } },
+                        onSet = set,
                         onSkip = { session.step = SightingSession.Step.DONE; session.message = null },
                         onCancel = {
                             vm.settings = vm.settings.copy(headingOffsetDeg = session.before.headingOffsetDeg, scale = session.before.scale)
@@ -252,7 +269,7 @@ fun SpotterScreen(
     }
 }
 
-/** Top data strip, like the G1000's navigation status bar: label in white, value in the value colour. */
+/** Top data strip on the Minimal display, which has no scope to show these beside. */
 @Composable
 private fun DataBar(vm: SpotterViewModel, frame: OverlayFrame, nowMs: Long) {
     val c = LocalPfd.current
@@ -263,9 +280,9 @@ private fun DataBar(vm: SpotterViewModel, frame: OverlayFrame, nowMs: Long) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Field("TRFC", "${frame.items.size}")
-        Field("RNG", "${vm.settings.rangeNm.toInt()}NM")
-        Field("GPS", u?.accuracyM?.let { "±${it.toInt()}M" } ?: "---")
+        Field("CONTACTS", "${frame.items.size}")
+        Field("RANGE", "${vm.settings.rangeNm.toInt()} nm")
+        Field("GPS", u?.accuracyM?.let { "±${it.toInt()} m" } ?: "—")
         Text(stateText, style = pfdText(13, stateColor))
     }
 }
@@ -276,11 +293,11 @@ private fun Field(label: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = pfdText(11, c.text, bold = false))
         Spacer(Modifier.width(4.dp))
-        Text(value, style = pfdText(14, c.value))
+        Text(value, style = pfdText(13, c.value))
     }
 }
 
-/** Advisory messages: yellow caps text in black boxes, like the G1000 alerts window. */
+/** Advisory messages. */
 @Composable
 private fun Advisories(
     vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean,
@@ -295,7 +312,7 @@ private fun Advisories(
         if (!precise) add("APPROX LOCATION – LABELS MAY BE OFF" to c.advisory)
         else if (u != null && (u.accuracyM ?: 0f) > 200f) add("GPS ACCURACY LOW" to c.advisory)
         if (u != null && !u.hasAltitude) add("NO GPS ALTITUDE YET" to c.advisory)
-        if (!cameraGranted) add("CAMERA OFF – PRESS CAM TO ENABLE" to c.text)
+        if (!cameraGranted) add("CAMERA OFF – PRESS CAMERA TO ENABLE" to c.text)
     }
     if (msgs.isEmpty()) return
     Column(Modifier.padding(horizontal = 6.dp).padding(end = endPad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -306,7 +323,7 @@ private fun Advisories(
     }
 }
 
-/** Bottom softkeys, as on the G1000 bezel. Range and ground traffic live in Setup. */
+/** The keys along the bottom. Range and ground traffic live in Setup. */
 @Composable
 private fun SoftkeyBar(
     cameraGranted: Boolean,
@@ -319,8 +336,8 @@ private fun SoftkeyBar(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val k = Modifier.weight(1f)
-        Softkey("NRST", k, onClick = onNearby)
-        if (!cameraGranted) Softkey("CAM", k, onClick = onCamera)
+        Softkey("CONTACTS", k, onClick = onNearby)
+        if (!cameraGranted) Softkey("CAMERA", k, onClick = onCamera)
         Softkey("SETUP", k, onClick = onSetup)
     }
 }
@@ -335,7 +352,7 @@ private fun feedState(vm: SpotterViewModel, nowMs: Long, c: PfdColors): Pair<Str
 }
 
 /**
- * Vector Scope bottom row, kept sparse: feed age and traffic count on the left, the scope in the centre,
+ * DRADIS bottom row, kept sparse: feed age and traffic count on the left, the scope in the centre,
  * and the locked aircraft on the right only while there is a lock. Range and GPS accuracy are in Setup.
  */
 @Composable
@@ -348,7 +365,7 @@ private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: St
         RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.fillMaxSize())
         Text(feed, style = monoText(13, feedColor), modifier = Modifier.align(Alignment.BottomStart))
         Row(Modifier.align(Alignment.BottomEnd), verticalAlignment = Alignment.Bottom) {
-            Text("TRFC ", style = monoText(10, c.text.copy(alpha = 0.7f), bold = false))
+            Text("CONTACTS ", style = condensedText(10, c.text.copy(alpha = 0.7f)))
             Text("${frame.items.size}", style = monoText(13, c.value))
         }
     }

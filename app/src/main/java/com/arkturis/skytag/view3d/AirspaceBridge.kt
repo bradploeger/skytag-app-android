@@ -1,7 +1,10 @@
 package com.arkturis.skytag.view3d
 
 import com.arkturis.skytag.privacy.CoarseCell
+import com.arkturis.skytag.privacy.CoarseLocation
 import org.json.JSONObject
+import kotlin.math.cos
+import kotlin.math.hypot
 
 /**
  * What SkyTag and the bundled Airspace 3D page (assets/airspace) say to each other. Commands are JavaScript calls on
@@ -26,7 +29,20 @@ object AirspaceBridge {
         "raw.githubusercontent.com",  // fallback copy of the same list
     )
 
-    /** The page, opened on the user's 0.1-degree cell. Takes a [CoarseCell], so a precise position can't be passed. */
+    /**
+     * Where to center the area: on the selected aircraft's 0.1-degree cell, never the user's. Stays at [now] until the
+     * aircraft is more than half the radius away, so the scene isn't rebuilt every few miles.
+     */
+    fun center(now: CoarseCell?, lat: Double, lon: Double): CoarseCell {
+        if (now != null) {
+            val north = (lat - now.lat) * 60
+            val east = (((lon - now.lon) + 540) % 360 - 180) * 60 * cos(Math.toRadians(lat))
+            if (hypot(north, east) <= RADIUS_NM / 2) return now
+        }
+        return CoarseLocation.of(lat, lon)
+    }
+
+    /** The page, opened on a 0.1-degree cell. */
     fun startUrl(cell: CoarseCell) = "https://$APP_HOST/index.html#${cell.latText},${cell.lonText}/$RADIUS_NM"
 
     fun goTo(cell: CoarseCell) = "airspace.goTo({lat:${cell.latText},lon:${cell.lonText}});"
@@ -48,7 +64,7 @@ object AirspaceBridge {
 
     fun maxFps(fps: Int) = "airspace.set({maxFps:$fps});"
 
-    /** The area stays on the user's cell: dragging moves the camera but never loads another place. */
+    /** The app picks the area: dragging moves the camera but never loads another place. */
     fun options(showGround: Boolean, map: Map3d, fps: Int) =
         "airspace.set({recenterOnDrag:false,groundTraffic:$showGround,map:\"${map.id}\",maxFps:$fps});"
 

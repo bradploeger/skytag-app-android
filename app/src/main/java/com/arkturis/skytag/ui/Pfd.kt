@@ -4,6 +4,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.withStyle
+import com.arkturis.skytag.R
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,9 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * A display colour scheme, modelled on glass-cockpit conventions: one colour for traffic, a distinct
- * "bug" colour for the selected target (magenta on the G1000), readout values, yellow advisories, red
- * warnings, and translucent black panels with grey borders.
+ * SkyTag's look: a warship's DRADIS console. Dark blue-black panels with cut corners and thin glowing edges,
+ * fixed-width lettering for readouts and condensed lettering for everything else. The scope, the camera view, the
+ * panels and the 3D view all use the pieces in this file; the fonts are the ones Airspace 3D uses.
+ *
+ * A colour scheme has one colour for contacts, a distinct one for the selected contact, pale readouts, amber
+ * advisories and red warnings.
  */
 @Immutable
 data class PfdColors(
@@ -51,8 +70,16 @@ data class PfdColors(
 )
 
 object PfdPalettes {
-    val G1000 = PfdColors(
-        id = "g1000", name = "G1000",
+    /** The default. Its id is the old default's, so phones that saved that move to this look. */
+    val Dradis = PfdColors(
+        id = "g1000", name = "DRADIS",
+        target = Color(0xFF35DCFF), selected = Color(0xFFFF4DF5), text = Color(0xFFD5E0EA), value = Color(0xFFC4F3FF),
+        advisory = Color(0xFFFFC24A), warning = Color(0xFFFF4B3E), special = Color(0xFFFF8A3C),
+        boresight = Color(0xFFFFC24A), horizon = Color(0x8C35DCFF),
+        panel = Color(0xE6070C13), tape = Color(0x8C1F2D3E), border = Color(0xFF2F6680),
+    )
+    val Glass = PfdColors(
+        id = "glass", name = "Glass cockpit",
         target = Color(0xFF00E5FF), selected = Color(0xFFFF3CFF), text = Color.White, value = Color(0xFF3DFF6E),
         advisory = Color(0xFFFFE81A), warning = Color(0xFFFF3B30), special = Color(0xFFFFB300),
         boresight = Color(0xFFFFE81A), horizon = Color.White.copy(alpha = 0.55f),
@@ -87,43 +114,48 @@ object PfdPalettes {
         panel = Color(0xF0000000), tape = Color(0xCC000000), border = Color.White,
     )
 
-    val all = listOf(G1000, Night, Phosphor, Amber, HighContrast)
-    fun byId(id: String) = all.firstOrNull { it.id == id } ?: G1000
+    val all = listOf(Dradis, Glass, Night, Phosphor, Amber, HighContrast)
+    fun byId(id: String) = all.firstOrNull { it.id == id } ?: Dradis
 }
 
-val LocalPfd = staticCompositionLocalOf { PfdPalettes.G1000 }
+val LocalPfd = staticCompositionLocalOf { PfdPalettes.Dradis }
 
 /** Display layouts. The colour scheme (PfdPalettes) applies to all of them. */
 enum class Skin(val id: String, val title: String, val blurb: String) {
-    SCOPE("scope", "Vector Scope", "3D scope at the bottom: elevation stalks, arc sweep, lock markers"),
+    SCOPE("scope", "DRADIS", "3D scope at the bottom, with lock markers on the sky"),
     MINIMAL("minimal", "Minimal", "Brackets, labels and a data bar, no scope"),
     ;
 
     companion object {
-        /** Unknown ids, including the retired "pfd" (G1000) skin, fall back to the Vector Scope. */
+        /** Unknown ids, including the retired "pfd" (G1000) skin, fall back to DRADIS. */
         fun byId(id: String) = entries.firstOrNull { it.id == id } ?: SCOPE
     }
 }
 
-/** Fixed-width lettering for the Vector Scope skin. */
-fun monoText(size: Int, color: Color, bold: Boolean = true) =
-    TextStyle(fontFamily = FontFamily.Monospace, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, color = color)
+private val Mono = FontFamily(Font(R.font.jetbrains_regular, FontWeight.Normal), Font(R.font.jetbrains_semibold, FontWeight.SemiBold))
+private val Condensed = FontFamily(Font(R.font.barlow_medium, FontWeight.Medium), Font(R.font.barlow_semibold, FontWeight.SemiBold))
 
-/** Avionics-style lettering: bold, condensed-looking sans with tabular feel. */
-val PfdFont = FontFamily.SansSerif
-fun pfdText(size: Int, color: Color, bold: Boolean = true) =
-    TextStyle(fontFamily = PfdFont, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, color = color)
+/** Fixed-width lettering: readouts, titles, keys and labels in the camera view. */
+fun monoText(size: Int, color: Color, bold: Boolean = true) =
+    TextStyle(fontFamily = Mono, fontSize = size.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, color = color)
+
+/** Condensed lettering: names, field labels and sentences. It's narrow, so it's set slightly larger than [size]. */
+fun condensedText(size: Int, color: Color, strong: Boolean = false) =
+    TextStyle(fontFamily = Condensed, fontSize = (size + 1).sp, lineHeight = (size * 1.3f + 1).sp, fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium, color = color)
+
+/** The usual choice: readouts and titles in [monoText], and with [bold] off, labels and sentences in [condensedText]. */
+fun pfdText(size: Int, color: Color, bold: Boolean = true) = if (bold) monoText(size, color) else condensedText(size, color)
 
 @Composable
-fun SkyTagTheme(colors: PfdColors = PfdPalettes.G1000, content: @Composable () -> Unit) {
+fun SkyTagTheme(colors: PfdColors = PfdPalettes.Dradis, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPfd provides colors) {
         MaterialTheme(
             colorScheme = darkColorScheme(
                 primary = colors.target,
                 onPrimary = Color.Black,
                 secondary = colors.selected,
-                background = Color.Black,
-                surface = Color(0xFF080808),
+                background = Color(0xFF070C13),
+                surface = Color(0xFF070C13),
                 onSurface = colors.text,
                 onBackground = colors.text,
                 outline = colors.border,
@@ -133,28 +165,73 @@ fun SkyTagTheme(colors: PfdColors = PfdPalettes.G1000, content: @Composable () -
     }
 }
 
-/** A black data window with a thin grey border, like a G1000 inset window. */
-fun Modifier.pfdPanel(colors: PfdColors, highlight: Color? = null) =
-    this.background(colors.panel).border(1.dp, highlight ?: colors.border)
+/** Panels and sheets have their corners cut off. */
+val PanelShape = CutCornerShape(9.dp)
+internal val KeyShape = CutCornerShape(6.dp)
 
-/** A softkey: black key, grey frame, white caps label; inverted when [active]. */
+/** A data window: dark, with cut corners and a thin edge. */
+fun Modifier.pfdPanel(colors: PfdColors, highlight: Color? = null) =
+    this.clip(PanelShape).background(colors.panel).border(1.dp, highlight ?: colors.border, PanelShape)
+
+/** A key with an all-caps label, filled when [active]. */
 @Composable
 fun Softkey(label: String, modifier: Modifier = Modifier, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalPfd.current
-    val bg = if (active) c.target else c.panel
     val fg = when {
         !enabled -> c.text.copy(alpha = 0.35f)
         active -> Color.Black
-        else -> c.text
+        else -> c.target
     }
     Box(
         modifier
-            .background(bg)
-            .border(1.dp, c.border)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 10.dp),
+            .clip(KeyShape)
+            .background(if (active) c.target else c.panel)
+            .border(1.dp, c.border, KeyShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label.uppercase(), style = pfdText(13, fg), maxLines = 1)
+        Text(label.uppercase(), style = monoText(13, fg), maxLines = 1)
+    }
+}
+
+/** A sheet that slides up over the view, with a title. All of the app's sheets use this. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PfdSheet(title: String, onDismiss: () -> Unit, subtitle: String? = null, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalPfd.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, containerColor = c.panel.copy(alpha = 0.97f), contentColor = c.text,
+        shape = CutCornerShape(topStart = 18.dp, topEnd = 18.dp),
+        dragHandle = { Box(Modifier.padding(vertical = 10.dp).size(44.dp, 3.dp).background(c.border)) },
+    ) {
+        Column(
+            (if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column {
+                Text(title.uppercase(), style = monoText(17, c.target))
+                if (subtitle != null) Text(subtitle, style = condensedText(12, c.text.copy(alpha = 0.7f)))
+            }
+            content()
+        }
+    }
+}
+
+/** A label over a readout. A unit after the number, as in "4,500 ft", is set smaller. */
+@Composable
+fun Readout(label: String, value: String, modifier: Modifier = Modifier, color: Color = LocalPfd.current.value) {
+    val c = LocalPfd.current
+    val unitAt = Regex("(?<=[0-9]) [a-z/]+$").find(value)?.range?.first ?: value.length
+    Column(modifier) {
+        Text(label, style = condensedText(10, c.text.copy(alpha = 0.7f)), maxLines = 1)
+        Text(
+            buildAnnotatedString {
+                append(value.substring(0, unitAt))
+                withStyle(condensedText(11, color).toSpanStyle()) { append(value.substring(unitAt)) }
+            },
+            style = monoText(16, color), maxLines = 1,
+        )
     }
 }

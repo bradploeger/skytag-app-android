@@ -15,12 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -53,11 +47,12 @@ import com.arkturis.skytag.view3d.View3d
 import kotlinx.coroutines.delay
 
 /** What the page currently shows, so a selection that came from it isn't sent straight back. */
-private class PageState { var hex: String? = null; var moving = false; var firstLook = true }
+private class PageState { var hex: String? = null; var moving = false; var look = true }
 
 /**
  * The traffic around the user in 3D, with FAA airspace, charts and terrain (Airspace 3D from bradploeger.com, bundled).
- * It covers the user's 0.1-degree cell, uses the same traffic as the camera view, and shares its selected aircraft.
+ * It uses the same traffic as the camera view and shares its selected aircraft. The area shown is around that aircraft,
+ * so the map servers are never asked for the user's own area.
  */
 @Composable
 fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Unit) {
@@ -82,10 +77,10 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
 
     val fps = if (lowPower) 15 else 30
-    val user = vm.user
-    // Only the rounded cell is used from here on. It outlives a pause, when the exact position is dropped.
-    var cell by remember { mutableStateOf(user?.let { CoarseLocation.of(it.lat, it.lon) }) }
-    if (user != null) CoarseLocation.of(user.lat, user.lon).let { if (it != cell) cell = it }
+    val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
+    // The 0.1-degree cell the area is centered on. It moves only when the selected aircraft gets far from it.
+    var cell by remember { mutableStateOf(selected?.let { CoarseLocation.of(it.lat, it.lon) }) }
+    if (selected != null) AirspaceBridge.center(cell, selected.lat, selected.lon).let { if (it != cell) cell = it }
     var shownCell by remember { mutableStateOf(cell) }
 
     fun onEvent(e: AirspaceBridge.Event) {
@@ -107,7 +102,6 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
         }
     }
 
-    // Start once there is a rough position.
     val startCell = cell
     if (web == null && !failed && startCell != null) {
         DisposableEffect(Unit) {
@@ -130,17 +124,16 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
         onPauseOrDispose { if (!failed) web?.view?.onPause() }
     }
 
-    // The user moved to another cell.
     LaunchedEffect(ready, cell) {
         val to = cell ?: return@LaunchedEffect
-        if (ready && to != shownCell) { page.moving = true; shownCell = to; web?.run(AirspaceBridge.goTo(to)) }
+        if (ready && to != shownCell) { page.moving = true; page.look = true; shownCell = to; web?.run(AirspaceBridge.goTo(to)) }
     }
     LaunchedEffect(ready, areaCount, vm.feedBody) { if (ready) vm.feedBody?.let { web?.run(AirspaceBridge.setTraffic(it)) } }
     LaunchedEffect(ready, areaCount, vm.selectedHex) {
         if (!ready || page.moving || vm.selectedHex == page.hex) return@LaunchedEffect
         page.hex = vm.selectedHex
-        web?.run(AirspaceBridge.select(vm.selectedHex, vm.feedBody, look = page.firstLook))
-        page.firstLook = false
+        web?.run(AirspaceBridge.select(vm.selectedHex, vm.feedBody, look = page.look))
+        page.look = false
     }
     LaunchedEffect(ready, fps) { if (ready) web?.run(AirspaceBridge.maxFps(fps)) }
     LaunchedEffect(ready, topPx, bottomPx) {
@@ -160,7 +153,6 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
                 ) {
                     val (text, color) = when {
                         failed -> "3D VIEW UNAVAILABLE" to c.warning
-                        cell == null -> "WAITING FOR GPS" to c.advisory
                         !ready -> "LOADING 3D VIEW" to c.advisory
                         status != null -> status?.text.orEmpty().uppercase() to if (status?.error == true) c.warning else c.advisory
                         vm.status == TrafficStatus.Live -> "LIVE ${((nowMs - vm.lastUpdateMs) / 1000).coerceAtLeast(0)}s" to c.value
@@ -180,7 +172,6 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
                 Spacer(Modifier.weight(1f))
 
                 Column(Modifier.fillMaxWidth().onSizeChanged { bottomPx = it.height + safeBottom }) {
-                    val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
                     val item = other
                     if (selected != null) {
                         DetailsWindow(selected, null, nowMs, onClose = { vm.selectedHex = null }, modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 460.dp))
@@ -207,28 +198,24 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
 private fun ItemWindow(item: AirspaceBridge.Item, onClose: () -> Unit) {
     val c = LocalPfd.current
     // The empty pointerInput keeps taps on the window from reaching the scene behind it.
-    Column(Modifier.padding(horizontal = 6.dp).widthIn(max = 460.dp).fillMaxWidth().pointerInput(Unit) {}.pfdPanel(c, highlight = c.selected)) {
-        Row(Modifier.fillMaxWidth().background(c.border.copy(alpha = 0.35f)).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.padding(horizontal = 6.dp).widthIn(max = 460.dp).fillMaxWidth().pointerInput(Unit) {}.pfdPanel(c, highlight = c.target)) {
+        Row(Modifier.fillMaxWidth().background(c.target.copy(alpha = 0.12f)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(item.title, style = pfdText(16, c.target), modifier = Modifier.weight(1f))
-            Softkey("CLR", Modifier.width(64.dp), onClick = onClose)
+            CloseKey(onClose)
         }
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) { item.lines.forEach { Text(it, style = pfdText(13, c.text, bold = false)) } }
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp)) { item.lines.forEach { Text(it, style = pfdText(13, c.text, bold = false)) } }
     }
 }
 
 /** Shown once before the first use, because the maps come from other organizations' servers. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Allow3dSheet(onAllow: () -> Unit, onDismiss: () -> Unit) {
     val c = LocalPfd.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("OPEN THE 3D VIEW?", style = pfdText(18, c.target))
+    PfdSheet("Open the 3D view?", onDismiss) {
             Text(
-                "It loads charts, airspace, satellite imagery and terrain for your area from the FAA, Esri, the U.S. " +
-                    "Geological Survey and Amazon Web Services. They can see your IP address and roughly which area you're " +
-                    "looking at, rounded to 0.1° (about 11 km). Your exact location stays on this phone, and they " +
-                    "aren't told which aircraft you tap.",
+                "It loads charts, airspace, satellite imagery and terrain from the FAA, Esri, the U.S. Geological Survey and " +
+                    "Amazon Web Services. The app asks them for the area around the aircraft you picked, never for " +
+                    "yours. They can see your IP address.",
                 style = pfdText(13, c.text, bold = false),
             )
             Text("It uses more data and battery than the camera view.", style = pfdText(13, c.text, bold = false))
@@ -237,7 +224,6 @@ fun Allow3dSheet(onAllow: () -> Unit, onDismiss: () -> Unit) {
                 Softkey("NOT NOW", Modifier.weight(1f), onClick = onDismiss)
             }
             Text("Asked once. RESET ALL SETTINGS in Setup asks again.", style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false))
-        }
     }
 }
 
@@ -252,14 +238,11 @@ private val CREDITS = listOf(
     "Software and fonts" to "three.js (MIT); Barlow Semi Condensed and JetBrains Mono (SIL Open Font License)",
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreditsSheet(onDismiss: () -> Unit) {
     val c = LocalPfd.current
     val ctx = LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xF2050505), shape = RectangleShape) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("3D VIEW CREDITS", style = pfdText(18, c.target))
+    PfdSheet("3D view credits", onDismiss) {
             Text(
                 "For reference and curiosity only. Not for navigation or flight planning: check official charts and NOTAMs.",
                 style = pfdText(12, c.advisory, bold = false),
@@ -274,6 +257,5 @@ private fun CreditsSheet(onDismiss: () -> Unit) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/tilezen/joerd/blob/master/docs/attribution.md"))) }
             }
             Softkey("CLOSE", Modifier.fillMaxWidth(), onClick = onDismiss)
-        }
     }
 }
