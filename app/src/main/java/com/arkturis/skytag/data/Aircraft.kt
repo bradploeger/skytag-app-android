@@ -31,6 +31,9 @@ data class Aircraft(
     /** How the position was obtained: adsb_icao, mlat, tisb_icao, adsr_icao, … */
     val source: String?,
     val military: Boolean,
+    /** Departure and arrival airport codes as filed in the FAA flight plan (KLGA, LGA, 1N7), when the feed knows them. */
+    val departure: String? = null,
+    val arrival: String? = null,
     /** Phone clock time (ms) when this position was current. */
     val positionTimeMs: Long,
     /** Phone clock time (ms) of the last real report. Earlier than [positionTimeMs] when the feed sends forecast positions. */

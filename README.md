@@ -67,6 +67,10 @@ is on silent. Several arrivals at once make one alert, at least 5 seconds apart.
 The main screen has only CONTACTS and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
 Setup.
 
+**From and to.** The details card shows the departure and arrival airports of aircraft with an FAA flight plan, when the
+forecaster sends them (`dep`, `arr`). Cities come from a table built into the app (`scripts/build-airports.py`, data from
+[OurAirports](https://ourairports.com/data/), public domain), so looking one up never uses the network.
+
 **Aircraft models.** The details card shows a turning model of the aircraft's class, the same shapes as Airspace 3D
 (`ui/ModelView.kt`). After rebuilding the 3D page, run `node scripts/build-models.js` to update them.
 

@@ -117,6 +117,8 @@ class AdsbClient(
                     emergency = a.str("emergency")?.takeUnless { it == "none" },
                     source = a.str("type"),
                     military = ((a.num("dbFlags")?.toInt() ?: 0) and 1) != 0,
+                    departure = a.str("dep"),
+                    arrival = a.str("arr"),
                     positionTimeMs = if (forecast) receivedAtMs else reportMs,
                     reportTimeMs = reportMs,
                     path = if (forecast && !onGround) parsePath(a) else emptyList(),
