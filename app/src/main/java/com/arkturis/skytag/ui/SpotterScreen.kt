@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -56,10 +57,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.TrafficStatus
+import com.arkturis.skytag.ContactPing
+import com.arkturis.skytag.ContactWatch
 import com.arkturis.skytag.camera.CameraPreview
 import com.arkturis.skytag.camera.PreviewReader
 import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.geo.Astro
+import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.LocationTracker
 import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
@@ -133,6 +137,19 @@ fun SpotterScreen(
     // Slower tick for text fields ("updated 3 s ago", details window).
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
+
+    val ping = remember { ContactPing(ctx.applicationContext) }
+    DisposableEffect(Unit) { onDispose { ping.release() } }
+    val watch = remember { ContactWatch() }
+    LaunchedEffect(nowMs) {
+        val s = vm.settings
+        // The 3D view stops the overlay, so its list would be out of date.
+        if (vm.view3d || sighting != null) return@LaunchedEffect
+        // A selected aircraft shows even below the cutoff; picking one isn't an arrival.
+        val contacts = frame.items.filter { !TrafficFilter.belowCutoff(it.enu, s.minElevationDeg.toDouble()) }.map { it.ac.hex }
+        val new = watch.look(contacts, listOf(s.rangeNm, s.minElevationDeg, s.showGround), SystemClock.elapsedRealtime())
+        if (new && s.contactPing) ping.play()
+    }
 
     val tapRadiusPx = with(LocalDensity.current) { 44.dp.toPx() }
     val skin = Skin.byId(vm.settings.skinId)
@@ -241,6 +258,7 @@ fun SpotterScreen(
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
                 gpsAccuracyM = vm.user?.accuracyM,
                 systemPowerSave = systemPowerSave,
+                onPing = ping::play,
                 onSight = { showSettings = false; sighting = startSighting(vm) },
                 onManifesto = {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MANIFESTO_URL)))

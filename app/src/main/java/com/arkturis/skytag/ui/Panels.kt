@@ -188,6 +188,8 @@ fun SettingsSheet(
     onSight: () -> Unit = {},
     onManifesto: () -> Unit = {},
     systemPowerSave: Boolean = false,
+    /** Plays the contact ping once, so you hear what you turned on. */
+    onPing: () -> Unit = {},
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
@@ -229,6 +231,10 @@ fun SettingsSheet(
                     "buildings or trees. A selected aircraft still shows, and the contact list shows everything.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
+            SwitchRow(
+                "Contact ping", settings.contactPing,
+                note = "Sounds when a new aircraft comes into view range, at most every 5 seconds. Quiet when the phone is on silent.",
+            ) { onChange(settings.copy(contactPing = it)); if (it) onPing() }
             SwitchRow("Show traffic on the ground", settings.showGround) { onChange(settings.copy(showGround = it)) }
 
             Section("DISPLAY")
