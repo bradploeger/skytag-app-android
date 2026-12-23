@@ -6,10 +6,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -21,13 +23,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arkturis.skytag.ui.PfdPalettes
 import com.arkturis.skytag.ui.SkyTagTheme
 import com.arkturis.skytag.ui.IntroScreen
 import com.arkturis.skytag.ui.SpotterScreen
 
 class MainActivity : ComponentActivity() {
+    private val vm: SpotterViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -35,10 +38,20 @@ class MainActivity : ComponentActivity() {
         // The overlay redraws at most 15 times a second, so there's no need for a 90/120 Hz display mode.
         window.attributes = window.attributes.also { it.preferredRefreshRate = 60f }
         setContent {
-            val vm: SpotterViewModel = viewModel()
             SkyTagTheme(PfdPalettes.byId(vm.settings.paletteId)) { App(vm) }
         }
     }
+
+    /** While sighting the sun or moon, Volume Up presses SET. Everywhere else it changes the volume. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val press = vm.onVolumeUp
+        if (keyCode != KeyEvent.KEYCODE_VOLUME_UP || press == null) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount == 0) press()   // holding it down counts once
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && vm.onVolumeUp != null) true else super.onKeyUp(keyCode, event)
 }
 
 @Composable

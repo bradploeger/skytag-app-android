@@ -56,7 +56,7 @@ class OverlayFrame {
     @Volatile var viewWidthPx: Float = 0f
     /** The sun or moon sighting as last drawn (calibration only). */
     @Volatile var sight: SightFrame? = null
-    /** Sun and moon above the horizon, for the Vector Scope (Setup → SHOW SUN AND MOON). */
+    /** Sun and moon above the horizon, for the scope (Setup → SHOW SUN AND MOON). */
     @Volatile var bodies: List<Astro.Sighting> = emptyList()
 }
 
@@ -178,7 +178,7 @@ fun SkyOverlay(
         // Selected target last, on top of everything.
         onScreen.firstOrNull { it.ac.hex == selected }?.let { drawSkinTarget(skin, it, true, true, rangeM, colors, measurer) }
 
-        // Edge carets for off-screen traffic on the Minimal skin only; the Vector Scope already shows it.
+        // Edge carets for off-screen traffic on the Minimal skin only; the scope already shows it.
         if (skin == Skin.MINIMAL) {
             val offScreen = items.filter { !it.sp.onScreen }
             val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +

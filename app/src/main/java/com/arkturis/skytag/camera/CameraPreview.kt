@@ -1,5 +1,6 @@
 package com.arkturis.skytag.camera
 
+import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.util.Range
 import android.util.Size
@@ -31,14 +32,26 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 data class LensInfo(val focalMm: Float, val sensorLongMm: Float, val streamAspect: Float)
 
 /**
- * Live camera preview only. No ImageCapture, VideoCapture or ImageAnalysis use case is bound,
- * so frames are never saved, analysed or sent anywhere.
+ * Reads the picture now on screen, to find the sun or moon while sighting. The picture is used on the spot and thrown
+ * away: it's never saved or sent anywhere.
+ */
+class PreviewReader {
+    internal var view: PreviewView? = null
+
+    /** Null before the camera has started. Call on the main thread. */
+    fun picture(): Bitmap? = runCatching { view?.bitmap }.getOrNull()
+}
+
+/**
+ * Live camera preview only. No ImageCapture, VideoCapture or ImageAnalysis use case is bound, so frames are never saved
+ * or sent anywhere. The only thing that ever looks at the picture is [PreviewReader].
  */
 @OptIn(ExperimentalCamera2Interop::class)
 @Composable
 fun CameraPreview(
     modifier: Modifier = Modifier,
     lowExposure: Boolean = false,
+    reader: PreviewReader? = null,
     onLens: (LensInfo?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -58,6 +71,10 @@ fun CameraPreview(
         val state = cam.cameraInfo.exposureState
         if (!state.isExposureCompensationSupported) return@LaunchedEffect
         runCatching { cam.cameraControl.setExposureCompensationIndex(if (lowExposure) state.exposureCompensationRange.lower else 0) }
+    }
+    DisposableEffect(reader) {
+        reader?.view = previewView
+        onDispose { reader?.view = null }
     }
     DisposableEffect(owner) {
         val future = ProcessCameraProvider.getInstance(context)

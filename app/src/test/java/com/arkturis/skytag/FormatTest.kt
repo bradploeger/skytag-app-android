@@ -19,8 +19,13 @@ class FormatTest {
         assertEquals("+20", Fmt.elLabel(20)); assertEquals("0", Fmt.elLabel(0)); assertEquals("−10", Fmt.elLabel(-10))
     }
 
+    @Test fun verticalSpeed() {
+        assertEquals("↑ 1,200 ft/min", Fmt.vrate(1200)); assertEquals("↓ 800 ft/min", Fmt.vrate(-800))
+        assertEquals("Level", Fmt.vrate(-64)); assertEquals("—", Fmt.vrate(null))
+    }
+
     @Test fun trend() {
         assertEquals(" ↑", Fmt.trendArrow(800)); assertEquals("", Fmt.trendArrow(200)); assertEquals(" ↓", Fmt.trendArrow(-1500))
-        assertEquals("4.2NM", Fmt.distShort(4.2 * 1852)); assertEquals("23NM", Fmt.distShort(23.4 * 1852))
+        assertEquals("4.2 nm", Fmt.distShort(4.2 * 1852)); assertEquals("23 nm", Fmt.distShort(23.4 * 1852))
     }
 }

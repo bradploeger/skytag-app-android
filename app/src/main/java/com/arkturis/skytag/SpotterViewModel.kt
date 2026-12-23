@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arkturis.skytag.data.AdsbClient
 import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.data.Models
 import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.data.RetryLaterException
 import com.arkturis.skytag.privacy.CoarseLocation
@@ -70,6 +71,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     }
     var selectedHex by mutableStateOf<String?>(null)
 
+    /** What Volume Up does instead of changing the volume. Set only while sighting the sun or moon. */
+    var onVolumeUp: (() -> Unit)? = null
+
     /** The latest feed as text, kept only while the 3D view is open. */
     var feedBody by mutableStateOf<String?>(null)
         private set
@@ -92,7 +96,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     private var pollJob: Job? = null
 
     init {
-        viewModelScope.launch(Dispatchers.IO) { Names.preload() }
+        viewModelScope.launch(Dispatchers.IO) { Names.preload(); Models.preload() }
         // The 3D view wipes its map cache when it closes; this covers the app being killed while it was open.
         viewModelScope.launch(Dispatchers.IO) {
             for (name in listOf("WebView", "org.chromium.android_webview")) runCatching { File(app.cacheDir, name).deleteRecursively() }

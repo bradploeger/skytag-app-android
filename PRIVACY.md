@@ -20,17 +20,18 @@ the service counts which of 21 broad regions (each about 500 nautical miles acro
 viewed in the last 15 minutes. That count records only the region and the time.
 
 **The 3D view.** If you open it, the app asks first, then loads charts, airspace, satellite imagery and terrain for the
-same rough area from the FAA (hosted by Esri), the U.S. Geological Survey and Amazon Web Services, and a nationwide list of
+area around the aircraft you picked (rounded to 0.1°), not for your own area, from the FAA (hosted by Esri), the U.S. Geological Survey and Amazon Web Services, and a nationwide list of
 flight restrictions from our own server, or from GitHub if ours is down. Those services receive your IP address and can
-tell roughly which area you're viewing, under their own privacy policies. They don't receive your exact location or which
-aircraft you tap. Map files are kept temporarily while the view is open and deleted when you leave it.
+see which area you're viewing, under their own privacy policies. They aren't sent your location, exact or rough. (The
+aircraft you can pick are within about 50 nautical miles of you.) Map files are kept temporarily while the view is open and deleted when you leave it.
 
 **App code.** Each request carries a time-based code (TOTP) that proves it comes from SkyTag. The code
 changes every 30 seconds and is the same for every copy of the app at that moment, so it can't
 identify you or your phone. The service only checks it and never stores or logs it.
 
-**Camera.** The camera image is shown on your screen behind the aircraft labels. It is never recorded,
-saved, analysed or sent anywhere.
+**Camera.** The camera image is shown on your screen behind the aircraft labels. While you
+sight the sun or moon to calibrate the compass, the app also looks at it for a bright spot, on your phone. It is never
+recorded, saved or sent anywhere.
 
 **Motion sensors.** The compass and motion sensors tell the app which way your phone is pointing.
 These readings stay on your phone and are not saved.
