@@ -76,7 +76,7 @@ fun Airspace3dScreen(vm: SpotterViewModel, orientation: OrientationTracker, came
     var status by remember { mutableStateOf<AirspaceBridge.Event.Status?>(null) }
     var other by remember { mutableStateOf<AirspaceBridge.Item?>(null) }   // tapped airspace, airport or aircraft without details
     var areaCount by remember { mutableIntStateOf(0) }
-    var map by rememberSaveable { mutableStateOf(Map3d.CHART) }
+    var map by rememberSaveable { mutableStateOf(Map3d.NONE) }
     var view by rememberSaveable { mutableStateOf(View3d.OVERVIEW) }
     var showCredits by remember { mutableStateOf(false) }
     var topPx by remember { mutableIntStateOf(0) }

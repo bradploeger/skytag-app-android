@@ -555,7 +555,7 @@ const S = {
   traffic: true, src: 'live', relay: '', every: 10, labels: 'cs', trails: true, drops: true, gnd: false, acsize: 1,
   units: { dist: 'nmi', alt: 'ft', spd: 'kt', temp: 'C', press: 'inHg' },
   map: { airports: true, states: true, counties: false, roads: false, cities: false }, classA: false, spin: false,
-  terrain: true, autoB: true, follow: true, declutter: true, chart: 'sec', groundB: { sec: 0.6, tac: 0.6, osm: 0.5, sat: 0.85 },
+  terrain: true, autoB: true, follow: true, declutter: true, chart: APP ? 'none' : 'sec', groundB: { sec: 0.6, tac: 0.6, osm: 0.5, sat: 0.85 },
 };
 
 // ------------------------------------------------------------ units
