@@ -219,19 +219,20 @@ private fun DrawScope.drawForecast(pts: List<ScreenPoint>, color: Color, c: PfdC
     drawPath(line, color, style = Stroke(width = 2.6f * density, pathEffect = dash))
 
     val perMinute = (60 / FORECAST_STEP_S).toInt()
-    var last: Offset? = null
-    for (m in 1..FORECAST_MIN) {
-        val p = pts.getOrNull(m * perMinute) ?: break
-        if (!p.onScreen) continue
-        val at = Offset(p.x, p.y)
+    val minutes = (1..FORECAST_MIN).mapNotNull { m -> pts.getOrNull(m * perMinute)?.takeIf { it.onScreen }?.let { m to Offset(it.x, it.y) } }
+    for ((_, at) in minutes) {
         drawCircle(Color.Black.copy(alpha = 0.5f), 5f * density, at)
         drawCircle(color, 3.5f * density, at)
+    }
+    // Labels go over the dots.
+    var last: Offset? = null
+    for ((m, at) in minutes) {
         // Far-off traffic covers little sky in 5 minutes: skip labels that would pile up.
-        if (last != null && (at - last).getDistance() < 34f * density) continue
+        if (last != null && (at - last).getDistance() < 46f * density) continue
         val t = tm.measure("+${m}M", pfdText(11, c.text))
-        val left = (at.x + 8f * density).coerceAtMost(size.width - t.size.width)
+        val left = (at.x + 11f * density).coerceAtMost(size.width - t.size.width - 5f * density)
         val top = (at.y - t.size.height - 3f * density).coerceIn(0f, (size.height - t.size.height).coerceAtLeast(0f))
-        drawRect(Color.Black.copy(alpha = 0.45f), Offset(left - 2f * density, top), Size(t.size.width + 4f * density, t.size.height.toFloat()))
+        drawTag(Offset(left - 5f * density, top), Size(t.size.width + 10f * density, t.size.height.toFloat()), color)
         drawText(t, topLeft = Offset(left, top))
         last = at
     }
@@ -294,20 +295,14 @@ private fun DrawScope.drawTarget(
     val t3 = tm.measure(dist, pfdText(small, c.value))
     val w = maxOf(t1.size.width, t2.size.width, t3.size.width).toFloat()
     val h = (t1.size.height + t2.size.height + t3.size.height).toFloat()
-    val pad = 3f * density
-    val gap = 5f * density
+    val pad = 6f * density
+    val gap = 4f * density
     val rightLimit = size.width - 8f * density
     val rightSide = center.x + half + gap + w + 2 * pad <= rightLimit || center.x < size.width / 2
     val left = if (rightSide) center.x + half + gap + pad else center.x - half - gap - pad - w
     val top = (center.y - h / 2).coerceIn(pad, size.height - h - pad)
 
-    drawRect(
-        Color.Black.copy(alpha = if (selected) 0.7f else 0.45f),
-        topLeft = Offset(left - pad, top - pad), size = Size(w + 2 * pad, h + 2 * pad),
-    )
-    if (selected) {
-        drawRect(color, topLeft = Offset(left - pad, top - pad), size = Size(w + 2 * pad, h + 2 * pad), style = Stroke(1f * density))
-    }
+    drawTag(Offset(left - pad, top - pad / 2), Size(w + 2 * pad, h + pad), color, selected)
     drawText(t1, topLeft = Offset(left, top))
     drawText(t2, topLeft = Offset(left, top + t1.size.height))
     drawText(t3, topLeft = Offset(left, top + t1.size.height + t2.size.height))
@@ -350,9 +345,9 @@ internal fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, area: Size
         val label = tm.measure("${p.ac.label} ${Fmt.distShort(p.enu.groundDistM)}", pfdText(13, c.selected))
         // Far enough back that the label clears the arrow whichever way it points.
         val pos = tip - dir * (len + 8 * density + abs(dx) * label.size.width / 2 + abs(dy) * label.size.height / 2)
-        val left = (pos.x - label.size.width / 2).coerceIn(4 * density, area.width - label.size.width - 4 * density)
+        val left = (pos.x - label.size.width / 2).coerceIn(8 * density, area.width - label.size.width - 8 * density)
         val top = (pos.y - label.size.height / 2).coerceIn(4 * density, area.height - label.size.height - 4 * density)
-        drawRect(Color.Black.copy(alpha = 0.6f), Offset(left - 3 * density, top), Size(label.size.width + 6 * density, label.size.height.toFloat()))
+        drawTag(Offset(left - 6 * density, top - density), Size(label.size.width + 12 * density, label.size.height + 2 * density), color, selected = true)
         drawText(label, topLeft = Offset(left, top))
     }
 }

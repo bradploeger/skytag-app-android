@@ -205,12 +205,13 @@ fun DrawScope.drawScopeTarget(p: Projected, selected: Boolean, withLabel: Boolea
     val l1 = tm.measure(p.ac.label, monoText(size1, col))
     val alt = if (p.ac.onGround) "GND" else Fmt.altShort(p.ac.displayAltFt)
     val l2 = tm.measure("$alt ${Fmt.distShort(p.enu.groundDistM)}", monoText(size1 - 1, c.text, bold = false))
-    val left = center.x + half + 6 * density
-    val x = if (left + maxOf(l1.size.width, l2.size.width) < size.width - 8 * density) left
-    else center.x - half - 6 * density - maxOf(l1.size.width, l2.size.width)
+    val w = maxOf(l1.size.width, l2.size.width)
+    val pad = 6 * density
+    val gap = 4 * density + pad  // clear of the brackets
+    val left = center.x + half + gap
+    val x = if (left + w + pad < size.width - 4 * density) left else center.x - half - gap - w
     val y = center.y - (l1.size.height + l2.size.height) / 2f
-    drawRect(Color.Black.copy(alpha = if (selected) 0.6f else 0.35f), Offset(x - 3 * density, y - 2 * density),
-        Size(maxOf(l1.size.width, l2.size.width) + 6 * density, (l1.size.height + l2.size.height) + 4 * density))
+    drawTag(Offset(x - pad, y - 2 * density), Size(w + 2 * pad, l1.size.height + l2.size.height + 4 * density), col, selected)
     drawText(l1, topLeft = Offset(x, y))
     drawText(l2, topLeft = Offset(x, y + l1.size.height))
 }

@@ -3,25 +3,19 @@ package com.arkturis.skytag.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.withStyle
-import com.arkturis.skytag.R
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -30,12 +24,23 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arkturis.skytag.R
 
 /**
  * SkyTag's look: a warship's DRADIS console. Dark blue-black panels with cut corners and thin glowing edges,
@@ -172,6 +177,24 @@ internal val KeyShape = CutCornerShape(6.dp)
 /** A data window: dark, with cut corners and a thin edge. */
 fun Modifier.pfdPanel(colors: PfdColors, highlight: Color? = null) =
     this.clip(PanelShape).background(colors.panel).border(1.dp, highlight ?: colors.border, PanelShape)
+
+/** The small cut-corner shape, for strips and swatches inside a panel. */
+internal val TagShape = CutCornerShape(4.dp)
+
+/**
+ * The backing for a label drawn over the camera view: see-through, with the same cut corners and thin edge as the keys.
+ * Every label with a backing uses this. [color] is the edge; a [selected] one is darker, with a solid edge.
+ */
+internal fun DrawScope.drawTag(topLeft: Offset, size: Size, color: Color, selected: Boolean = false) {
+    val cut = minOf(5 * density, size.height * 0.3f)
+    val l = topLeft.x; val t = topLeft.y; val r = l + size.width; val b = t + size.height
+    val shape = Path().apply {
+        moveTo(l + cut, t); lineTo(r - cut, t); lineTo(r, t + cut); lineTo(r, b - cut)
+        lineTo(r - cut, b); lineTo(l + cut, b); lineTo(l, b - cut); lineTo(l, t + cut); close()
+    }
+    drawPath(shape, Color.Black.copy(alpha = if (selected) 0.65f else 0.42f))
+    drawPath(shape, if (selected) color else color.copy(alpha = color.alpha * 0.55f), style = Stroke(1 * density))
+}
 
 /** A key with an all-caps label, filled when [active]. */
 @Composable
