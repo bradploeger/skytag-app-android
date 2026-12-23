@@ -72,7 +72,10 @@ data class PfdColors(
     val panel: Color,
     val tape: Color,
     val border: Color,
-)
+) {
+    /** Aircraft that are probably out of sight. Dim red at night, so it doesn't spoil night vision. */
+    val muted: Color get() = if (id == "night") Color(0xFFBE7365) else Color(0xFFA3ABB3)
+}
 
 object PfdPalettes {
     /** The default. Its id is the old default's, so phones that saved that move to this look. */

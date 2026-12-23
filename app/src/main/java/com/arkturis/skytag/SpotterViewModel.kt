@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arkturis.skytag.data.AdsbClient
@@ -14,6 +15,8 @@ import com.arkturis.skytag.data.Models
 import com.arkturis.skytag.ui.SightingSession
 import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.data.RetryLaterException
+import com.arkturis.skytag.geo.CloudReport
+import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.privacy.CoarseLocation
 import com.arkturis.skytag.sensors.UserPosition
 import kotlinx.coroutines.CancellationException
@@ -36,6 +39,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     var traffic by mutableStateOf<List<Aircraft>>(emptyList())
         private set
     var status by mutableStateOf(TrafficStatus.WaitingForLocation)
+        private set
+    /** Airport cloud reports nearby. Empty when the check is off, or until there are some. */
+    var clouds by mutableStateOf<List<CloudReport>>(emptyList())
         private set
     var lastUpdateMs by mutableLongStateOf(0L)
         private set
@@ -102,6 +108,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var pollJob: Job? = null
+    private var cloudJob: Job? = null
+    private var cloudCell: CoarseCell? = null
+    private var cloudsDueMs = 0L
 
     init {
         viewModelScope.launch(Dispatchers.IO) { Names.preload(); Models.preload() }
@@ -121,8 +130,34 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         user = p
     }
 
+    /** Cloud reports change slowly, so this asks every 5 minutes, or on moving to another grid cell. The app works the same without them. */
+    private fun startClouds() {
+        if (cloudJob?.isActive == true) return
+        cloudJob = viewModelScope.launch {
+            while (isActive) {
+                val cell = user?.let { CoarseLocation.of(it.lat, it.lon) }
+                if (!settingsLoaded || !current.cloudCheck) {
+                    clouds = emptyList(); cloudCell = null
+                } else if (cell != null && (cell != cloudCell || SystemClock.elapsedRealtime() >= cloudsDueMs)) {
+                    cloudCell = cell
+                    cloudsDueMs = SystemClock.elapsedRealtime() + CLOUDS_MS
+                    try {
+                        clouds = client.fetchClouds(cell)
+                    } catch (e: CancellationException) {
+                        cloudCell = null
+                        throw e
+                    } catch (_: Exception) {
+                        // Keep the last ones: each says how old it is, and is ignored once it's too old.
+                    }
+                }
+                delay(1_000)
+            }
+        }
+    }
+
     /** Polls only while the app is on screen. */
     fun start() {
+        startClouds()
         if (pollJob?.isActive == true) return
         pollJob = viewModelScope.launch {
             while (isActive) {
@@ -166,17 +201,22 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     fun stop() {
         pollJob?.cancel()
         pollJob = null
+        cloudJob?.cancel()
+        cloudJob = null
     }
 
     /** Called when the app leaves the screen: forget the position as well. */
     fun forgetLocation() {
         user = null
+        clouds = emptyList()
+        cloudCell = null
     }
 
     private companion object {
         const val SAVE_DELAY_MS = 500L
         /** 5 s: the forecaster budgets its own upstream requests; forecast paths keep markers moving in between. */
         const val POLL_MS = 5_000L
+        const val CLOUDS_MS = 300_000L
         const val POLL_LOW_POWER_MS = 20_000L
         const val ERROR_RETRY_MS = 15_000L
         const val MAX_PAUSE_MS = 300_000L

@@ -19,6 +19,10 @@ is used only to answer that request and is not stored or logged. To decide where
 the service counts which of 21 broad regions (each about 500 nautical miles across) SkyTag users have
 viewed in the last 15 minutes. That count records only the region and the time.
 
+**Clouds.** To gray out aircraft that are probably above the clouds, the app asks the same service for airport weather reports near the same
+rough area, every few minutes. Our service downloads all of those reports from the U.S. National Weather Service at once, so the
+Weather Service learns nothing about you. You can turn this off in Setup.
+
 **The 3D view.** If you open it, the app asks first, then loads charts, airspace, satellite imagery and terrain for the
 area around the aircraft you picked (rounded to 0.1°), not for your own area, from the FAA (hosted by Esri), the U.S. Geological Survey and Amazon Web Services, and a nationwide list of
 flight restrictions from our own server, or from GitHub if ours is down. Those services receive your IP address and can
@@ -42,7 +46,7 @@ No account, name, email, contacts, photos, advertising ID, device identifiers or
 contains no analytics, advertising, crash-reporting or tracking software.
 
 **Settings.** The only thing the app saves is your display settings (range, colours, display skin,
-ground traffic), compass calibration and whether you've agreed to use the 3D view, in the app's private storage on your phone. They are never
+ground traffic, clouds), compass calibration and whether you've agreed to use the 3D view, in the app's private storage on your phone. They are never
 sent anywhere, are left out of phone backups and device transfers, and are deleted when you uninstall
 the app. "Reset all settings" in Setup clears them.
 

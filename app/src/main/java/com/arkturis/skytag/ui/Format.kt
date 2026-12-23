@@ -1,5 +1,7 @@
 package com.arkturis.skytag.ui
 
+import com.arkturis.skytag.geo.CloudCheck
+import com.arkturis.skytag.geo.CloudLayer
 import com.arkturis.skytag.geo.NM_TO_M
 import java.util.Locale
 import kotlin.math.abs
@@ -31,6 +33,12 @@ object Fmt {
     fun distShort(m: Double): String {
         val nm = m / NM_TO_M
         return if (nm < 10) String.format(Locale.US, "%.1f nm", nm) else "${nm.roundToInt()} nm"
+    }
+    /** "Probably above the clouds. KLGA: overcast at 2,500 ft, 12 min ago" */
+    fun clouds(k: CloudCheck, nowMs: Long): String {
+        val cover = if (k.layer.cover == CloudLayer.Cover.OVC) "overcast" else "broken clouds"
+        val ago = ((nowMs - k.reportMs) / 60_000).coerceAtLeast(0)
+        return (if (k.hidden) "Probably above the clouds. " else "Clouds may hide it at times. ") + "${k.station}: $cover at ${alt(k.layer.baseFt)}, $ago min ago"
     }
     /** Azimuth tape label: compass letters at the cardinal and intercardinal points, else three digits. */
     fun azLabel(deg: Int): String {

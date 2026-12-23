@@ -48,6 +48,7 @@ import com.arkturis.skytag.sensors.OrientationTracker
 import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.data.Models
 import com.arkturis.skytag.data.Names
+import com.arkturis.skytag.geo.CloudCheck
 import com.arkturis.skytag.geo.Enu
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -57,7 +58,7 @@ import kotlin.math.roundToInt
  * model, since the scene already shows the aircraft.
  */
 @Composable
-fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, modifier: Modifier = Modifier, on3d: (() -> Unit)? = null) {
+fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, modifier: Modifier = Modifier, clouds: CloudCheck? = null, on3d: (() -> Unit)? = null) {
     val c = LocalPfd.current
     val ctx = LocalContext.current
     val color = trafficColor(ac, true, c)
@@ -95,6 +96,7 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
                 Readout("VERTICAL SPEED", if (ac.onGround) "—" else Fmt.vrate(ac.verticalRateFpm), f)
                 Readout("GROUND SPEED", Fmt.speed(ac.groundSpeedKt), f)
             }
+            if (clouds != null) Text(Fmt.clouds(clouds, nowMs), style = condensedText(12, if (clouds.hidden) c.advisory else c.text))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (on3d != null) Softkey("VIEW IN 3D", Modifier.weight(1f), onClick = on3d)
                 Softkey("GLOBE.ADSB.LOL", Modifier.weight(1f)) {
@@ -165,7 +167,7 @@ fun ContactsWindow(items: List<Projected>, selectedHex: String?, nowMs: Long, on
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(ac.label, Modifier.weight(1.35f), style = pfdText(13, trafficColor(ac, sel, c)), maxLines = 1)
+                    Text(ac.label, Modifier.weight(1.35f), style = pfdText(13, trafficColor(ac, sel, c, p.hidden)), maxLines = 1)
                     Text(ac.typeCode ?: "—", Modifier.weight(0.8f), style = monoText(12, c.text, bold = false), maxLines = 1)
                     Text(if (ac.onGround) "GND" else Fmt.altShort(ac.displayAltFt), Modifier.weight(1f), style = pfdText(12, c.value), maxLines = 1)
                     Text(Fmt.distShort(p.enu.groundDistM), Modifier.weight(1.05f), style = pfdText(12, c.value), maxLines = 1)
@@ -252,6 +254,11 @@ fun SettingsSheet(
                     "buildings or trees. A selected aircraft still shows, and the contact list shows everything.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
+            SwitchRow(
+                "Gray out traffic above clouds", settings.cloudCheck,
+                note = "Grays out aircraft that are probably hidden above an overcast, going by the latest reports from nearby " +
+                    "airports. The sky where you are can differ.",
+            ) { onChange(settings.copy(cloudCheck = it)) }
             ValueRow("New contact alert", settings.contactAlert.name + if (settings.contactAlert == ContactAlert.OFF) "" else if (settings.alertLong) ", LONG" else ", SHORT")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ContactAlert.entries.filter { it != ContactAlert.VIBRATE || canVibrate }.forEach { a ->
@@ -331,7 +338,8 @@ fun SettingsSheet(
                 "Your exact location stays on this phone. To fetch traffic, the app sends only your area, rounded " +
                     "to 0.1° (about 11 km), to the Arkturis aircraft position forecaster. The forecaster gathers " +
                     "aircraft positions and flight plans from several public sources, including adsb.lol, and " +
-                    "answers from its own data, so your request isn't passed on to them.",
+                    "answers from its own data, so your request isn't passed on to them. Cloud reports come the same way, " +
+                    "from the National Weather Service.",
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
