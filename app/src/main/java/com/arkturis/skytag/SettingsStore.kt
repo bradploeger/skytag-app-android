@@ -34,6 +34,8 @@ class SettingsStore(private val context: Context) {
             p[booleanPreferencesKey(Settings.K_GROUND)] = s.showGround
             p[booleanPreferencesKey(Settings.K_LOW_POWER)] = s.lowPower
             p[booleanPreferencesKey(Settings.K_ALLOW_3D)] = s.allow3d
+            p[stringPreferencesKey(Settings.K_ALERT)] = s.contactAlert.id
+            p[booleanPreferencesKey(Settings.K_ALERT_LONG)] = s.alertLong
             p[booleanPreferencesKey(Settings.K_SUN_MOON)] = s.showSunMoon
             p[booleanPreferencesKey(Settings.K_ASK_SIGHT)] = s.askSightOnLaunch
             p[stringPreferencesKey(Settings.K_PALETTE)] = s.paletteId

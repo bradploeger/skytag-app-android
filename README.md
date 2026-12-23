@@ -56,8 +56,13 @@ Font License; the licences are in `app/src/main/assets/airspace/vendor/fonts/`).
   centre. The flat oval through the middle is your level: up is where the phone points, contacts behind you are in the near
   half, and the brighter part of the rim is what the camera sees. Contacts are squares that grow as traffic gets
   closer, on stalks that show elevation angle (square-root scaled; dashed and hanging down below the horizon). A ring turns
-  around you like a radar sweep and contacts light up as it passes. The sun and moon sit on the outside.
+  around you like a radar sweep and contacts light up as it passes. The sun and moon sit on the outside. The contact list and
+  details card take its place while they're open, and an arrow at the edge points to a selected aircraft that's out of view.
 - **Minimal**: corner brackets and data tags, a small centre cross and a data bar across the top, with no scope.
+
+**New contact alert** (SETUP → TRAFFIC, off by default, `ContactPing.kt`): a soft tone or a vibration, each short or long,
+when a new aircraft comes into range. The tone is made in code rather than played from a recording, and stays quiet when the phone
+is on silent. Several arrivals at once make one alert, at least 5 seconds apart.
 
 The main screen has only CONTACTS and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
 Setup.

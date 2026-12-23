@@ -9,13 +9,16 @@ import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -43,19 +47,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.TrafficStatus
+import com.arkturis.skytag.ContactPing
+import com.arkturis.skytag.ContactWatch
 import com.arkturis.skytag.camera.CameraPreview
 import com.arkturis.skytag.camera.PreviewReader
 import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.geo.Astro
+import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.LocationTracker
 import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
@@ -76,11 +84,12 @@ fun SpotterScreen(
     var lens by remember { mutableStateOf<LensInfo?>(null) }
     val frame = remember { OverlayFrame() }
     val reader = remember { PreviewReader() }
-    var showList by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showCompassHelp by remember { mutableStateOf(false) }
-    var ask3d by remember { mutableStateOf(false) }
-    var sighting by remember { mutableStateOf<SightingSession?>(null) }
+    var showList by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showCompassHelp by rememberSaveable { mutableStateOf(false) }
+    var ask3d by rememberSaveable { mutableStateOf(false) }
+    var sighting by vm::sighting   // kept there so turning the phone doesn't end it
+    LaunchedEffect(Unit) { sighting?.restart() }   // the marker's place was for the old screen shape
     var launchPrompt by remember { mutableStateOf<Astro.Body?>(null) }
     // Once per launch, after saved settings and a location fix are in: offer a sighting if the sun or moon is up.
     val hasFix = vm.user != null
@@ -129,6 +138,19 @@ fun SpotterScreen(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
 
+    val ping = remember { ContactPing(ctx.applicationContext) }
+    DisposableEffect(Unit) { onDispose { ping.release() } }
+    val watch = remember { ContactWatch() }
+    LaunchedEffect(nowMs) {
+        val s = vm.settings
+        // The 3D view stops the overlay, so its list would be out of date.
+        if (vm.view3d || sighting != null) return@LaunchedEffect
+        // A selected aircraft shows even below the cutoff; picking one isn't an arrival.
+        val contacts = frame.items.filter { !TrafficFilter.belowCutoff(it.enu, s.minElevationDeg.toDouble()) }.map { it.ac.hex }
+        val new = watch.look(contacts, listOf(s.rangeNm, s.minElevationDeg, s.showGround), SystemClock.elapsedRealtime())
+        if (new) ping.play(s.contactAlert, s.alertLong)
+    }
+
     val tapRadiusPx = with(LocalDensity.current) { 44.dp.toPx() }
     val skin = Skin.byId(vm.settings.skinId)
 
@@ -160,20 +182,17 @@ fun SpotterScreen(
                 },
         )
 
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            val rightGutter = 6.dp
-
-            Column(Modifier.fillMaxSize()) {
-                // The scope skin shows its traffic, range, lock and quality data beside the scope at the bottom.
+        val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
+        BackHandler(enabled = sighting == null && (showList || selected != null)) { if (showList) showList = false else vm.selectedHex = null }
+        SpotterLayout(
+            cardOpen = sighting != null || showList || selected != null,
+            onCover = { right, bottom -> frame.clearRight = right; frame.clearBottom = bottom },
+            top = {
+                // The DRADIS display shows these beside its scope instead.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
-                if (skin == Skin.SCOPE) Spacer(Modifier.height(4.dp))
-                Advisories(
-                    vm, orientation, preciseLocation, cameraGranted,
-                    endPad = rightGutter,
-                    onCompassHelp = { showCompassHelp = true },
-                )
-                Spacer(Modifier.weight(1f))
-
+                Advisories(vm, orientation, preciseLocation, cameraGranted, onCompassHelp = { showCompassHelp = true })
+            },
+            card = {
                 val session = sighting
                 if (session != null) {
                     AutoLock(session, frame, reader)
@@ -200,33 +219,38 @@ fun SpotterScreen(
                         },
                         onDone = { sighting = null },
                     )
+                } else if (showList) {
+                    ContactsWindow(
+                        frame.listed, vm.selectedHex, nowMs, onPick = { vm.selectedHex = it; showList = false }, onClose = { showList = false },
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
                 } else {
-                    val selected = vm.selectedHex?.let { hex -> vm.traffic.firstOrNull { it.hex == hex } }
                     val sel = selected?.let { s -> frame.items.firstOrNull { it.ac.hex == s.hex } }
                     if (selected != null) {
                         DetailsWindow(
                             selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
-                            modifier = Modifier.padding(horizontal = 6.dp).padding(end = rightGutter).widthIn(max = 460.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp),
                             on3d = { if (vm.settings.allow3d) vm.open3d() else ask3d = true },
                         )
                     } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
                         // Aircraft left the feed (landed, out of range or out of coverage).
                         LaunchedEffect(vm.selectedHex) { vm.selectedHex = null }
                     }
-                    if (skin == Skin.SCOPE) ScopeBottom(vm, frame, frameTick, nowMs)
+                }
+            },
+            console = if (sighting != null) null else {
+                {
+                    if (skin == Skin.SCOPE && selected == null && !showList) ScopeBottom(vm, frame, frameTick, nowMs)
                     SoftkeyBar(
-                        cameraGranted = cameraGranted,
-                        onNearby = { showList = true },
+                        cameraGranted = cameraGranted, contactsOpen = showList,
+                        onNearby = { showList = !showList },
                         onSetup = { showSettings = true },
                         onCamera = onRequestCamera,
                     )
                 }
-            }
-        }
+            },
+        )
 
-        if (showList) {
-            NearbySheet(frame.listed, vm.selectedHex, onPick = { vm.selectedHex = it; showList = false }, onDismiss = { showList = false })
-        }
         if (showSettings) {
             SettingsSheet(
                 vm.settings, onChange = { vm.settings = it }, onDismiss = { showSettings = false },
@@ -234,6 +258,7 @@ fun SpotterScreen(
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
                 gpsAccuracyM = vm.user?.accuracyM,
                 systemPowerSave = systemPowerSave,
+                canVibrate = ping.canVibrate, onAlert = ping::play,
                 onSight = { showSettings = false; sighting = startSighting(vm) },
                 onManifesto = {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MANIFESTO_URL)))
@@ -269,6 +294,46 @@ fun SpotterScreen(
     }
 }
 
+/**
+ * Where things go over the sky: messages at the top, and at the bottom a card above the [console] (the scope and keys, or
+ * null while sighting). When a card is open the console leaves out its scope, so the card takes that space rather than
+ * more of the sky. Sideways, they all share the bottom right corner. [onCover] gets the corner of the view left clear of
+ * them, in pixels from its top left.
+ */
+@Composable
+internal fun SpotterLayout(
+    cardOpen: Boolean, top: @Composable () -> Unit, card: @Composable () -> Unit, console: (@Composable () -> Unit)?,
+    onCover: (right: Float, bottom: Float) -> Unit = { _, _ -> },
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        val sideways = maxWidth > maxHeight
+        val width = when {
+            !sideways -> maxWidth
+            cardOpen -> minOf(maxWidth * 0.47f, CARD_MAX)   // short of the centre, where the crosshair is while sighting
+            else -> minOf(maxWidth * 0.36f, maxHeight * 0.62f)
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp)) { top() }
+        Column(
+            Modifier.align(Alignment.BottomEnd).width(width).onGloballyPositioned {
+                val at = it.positionInRoot()
+                if (sideways) onCover(at.x, Float.MAX_VALUE) else onCover(Float.MAX_VALUE, at.y)
+            },
+        ) {
+            // The keys are measured first, so a tall card scrolls instead of pushing them off the screen.
+            Box(Modifier.weight(1f, fill = false).widthIn(max = CARD_MAX)) { card() }
+            console?.invoke()
+        }
+    }
+}
+
+/** Cards stop growing here on wide screens. */
+internal val CARD_MAX = 472.dp
+/** The scope's width over its height. */
+private const val SCOPE_ASPECT = 1.6f
+
+/** Two thirds of the width it's given, and never bigger than on a phone, so it leaves most of the sky clear. */
+internal fun Modifier.scopeSize() = widthIn(max = 420.dp).fillMaxWidth(0.66f).aspectRatio(SCOPE_ASPECT)
+
 /** Top data strip on the Minimal display, which has no scope to show these beside. */
 @Composable
 private fun DataBar(vm: SpotterViewModel, frame: OverlayFrame, nowMs: Long) {
@@ -301,7 +366,6 @@ private fun Field(label: String, value: String) {
 @Composable
 private fun Advisories(
     vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean,
-    endPad: Dp = 70.dp,
     onCompassHelp: () -> Unit = {},
 ) {
     val c = LocalPfd.current
@@ -315,7 +379,7 @@ private fun Advisories(
         if (!cameraGranted) add("CAMERA OFF – PRESS CAMERA TO ENABLE" to c.text)
     }
     if (msgs.isEmpty()) return
-    Column(Modifier.padding(horizontal = 6.dp).padding(end = endPad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         msgs.forEach { (text, color) ->
             val tap = if (text == COMPASS_MSG) Modifier.clickable(onClick = onCompassHelp) else Modifier
             Text(text, style = pfdText(12, color), modifier = tap.pfdPanel(c).padding(horizontal = 8.dp, vertical = 4.dp))
@@ -327,6 +391,7 @@ private fun Advisories(
 @Composable
 private fun SoftkeyBar(
     cameraGranted: Boolean,
+    contactsOpen: Boolean,
     onNearby: () -> Unit,
     onSetup: () -> Unit,
     onCamera: () -> Unit,
@@ -336,7 +401,7 @@ private fun SoftkeyBar(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val k = Modifier.weight(1f)
-        Softkey("CONTACTS", k, onClick = onNearby)
+        Softkey("CONTACTS", k, active = contactsOpen, onClick = onNearby)
         if (!cameraGranted) Softkey("CAMERA", k, onClick = onCamera)
         Softkey("SETUP", k, onClick = onSetup)
     }
@@ -359,10 +424,9 @@ private fun feedState(vm: SpotterViewModel, nowMs: Long, c: PfdColors): Pair<Str
 private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: State<Long>, nowMs: Long) {
     val c = LocalPfd.current
     val (feed, feedColor) = feedState(vm, nowMs, c)
-    // Full-width scope, with the feed status bottom left and the traffic count bottom right as plain text.
-    // (The locked aircraft is magenta on the scope, and its details window opens above.)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).aspectRatio(1.6f)) {
-        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.fillMaxSize())
+    // The scope, with the feed status bottom left and the traffic count bottom right as plain text.
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp), contentAlignment = Alignment.BottomCenter) {
+        RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.scopeSize())
         Text(feed, style = monoText(13, feedColor), modifier = Modifier.align(Alignment.BottomStart))
         Row(Modifier.align(Alignment.BottomEnd), verticalAlignment = Alignment.Bottom) {
             Text("CONTACTS ", style = condensedText(10, c.text.copy(alpha = 0.7f)))

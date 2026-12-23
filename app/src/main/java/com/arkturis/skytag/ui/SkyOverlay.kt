@@ -44,7 +44,7 @@ class Projected(val ac: Aircraft, val enu: Enu, val sp: ScreenPoint)
 class OverlayFrame {
     /** Aircraft shown on screen: in range, not below the elevation cutoff (unless selected), not your own. */
     @Volatile var items: List<Projected> = emptyList()
-    /** Everything in range except your own aircraft, including traffic below the cutoff (for the NRST list). */
+    /** Everything in range except your own aircraft, including traffic below the cutoff (for the contact list). */
     @Volatile var listed: List<Projected> = emptyList()
     /** True azimuth of the screen centre, degrees. */
     @Volatile var aimAzDeg: Double? = null
@@ -52,8 +52,11 @@ class OverlayFrame {
     @Volatile var aimElDeg: Double? = null
     /** Screen pixels per degree near the centre. */
     @Volatile var pxPerDeg: Float = 0f
-    /** Width of the view in pixels (for the scope's field-of-view wedge). */
+    /** Width of the view in pixels (for the camera's share of the scope's rim). */
     @Volatile var viewWidthPx: Float = 0f
+    /** The part of the view not covered by the panels: from the top left corner to here, in pixels. */
+    @Volatile var clearRight: Float = Float.MAX_VALUE
+    @Volatile var clearBottom: Float = Float.MAX_VALUE
     /** The sun or moon sighting as last drawn (calibration only). */
     @Volatile var sight: SightFrame? = null
     /** Sun and moon above the horizon, for the scope (Setup → SHOW SUN AND MOON). */
@@ -178,12 +181,13 @@ fun SkyOverlay(
         // Selected target last, on top of everything.
         onScreen.firstOrNull { it.ac.hex == selected }?.let { drawSkinTarget(skin, it, true, true, rangeM, colors, measurer) }
 
-        // Edge carets for off-screen traffic on the Minimal skin only; the scope already shows it.
-        if (skin == Skin.MINIMAL) {
+        // Arrows at the edge toward off-screen traffic. On DRADIS the scope shows that, but it's hidden while an aircraft is
+        // selected, so that one gets an arrow.
+        if (sighting == null) {
             val offScreen = items.filter { !it.sp.onScreen }
-            val arrows = (offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) +
+            val arrows = ((if (skin == Skin.MINIMAL) offScreen.sortedBy { it.enu.rangeM }.take(MAX_EDGE_ARROWS) else emptyList()) +
                 offScreen.filter { it.ac.hex == selected }).distinctBy { it.ac.hex }
-            for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, colors, measurer)
+            for (p in arrows) drawEdgeArrow(p, p.ac.hex == selected, Size(min(size.width, out.clearRight), min(size.height, out.clearBottom)), colors, measurer)
         }
 
         if (sighting != null) {
@@ -321,9 +325,10 @@ internal fun DrawScope.drawBrackets(c: Offset, half: Float, corner: Float, strok
     drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Square))
 }
 
-private fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, c: PfdColors, tm: TextMeasurer) {
+/** [area] is the part of the view, from its top left corner, that the panels leave clear. */
+internal fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, area: Size, c: PfdColors, tm: TextMeasurer) {
     val inset = 30 * density
-    val cx = size.width / 2; val cy = size.height / 2
+    val cx = area.width / 2; val cy = area.height / 2
     val dx = cos(p.sp.edgeAngle); val dy = -sin(p.sp.edgeAngle)
     val tx = if (abs(dx) < 1e-4f) Float.MAX_VALUE else (cx - inset) / abs(dx)
     val ty = if (abs(dy) < 1e-4f) Float.MAX_VALUE else (cy - inset) / abs(dy)
@@ -344,9 +349,10 @@ private fun DrawScope.drawEdgeArrow(p: Projected, selected: Boolean, c: PfdColor
     drawPath(chevron, color, style = Stroke(width = (if (selected) 3f else 2.2f) * density))
     if (selected) {
         val label = tm.measure("${p.ac.label} ${Fmt.distShort(p.enu.groundDistM)}", pfdText(13, c.selected))
-        val pos = tip - dir * (len + 12 * density)
-        val left = (pos.x - label.size.width / 2).coerceIn(4 * density, size.width - label.size.width - 4 * density)
-        val top = (pos.y - label.size.height / 2).coerceIn(4 * density, size.height - label.size.height - 4 * density)
+        // Far enough back that the label clears the arrow whichever way it points.
+        val pos = tip - dir * (len + 8 * density + abs(dx) * label.size.width / 2 + abs(dy) * label.size.height / 2)
+        val left = (pos.x - label.size.width / 2).coerceIn(4 * density, area.width - label.size.width - 4 * density)
+        val top = (pos.y - label.size.height / 2).coerceIn(4 * density, area.height - label.size.height - 4 * density)
         drawRect(Color.Black.copy(alpha = 0.6f), Offset(left - 3 * density, top), Size(label.size.width + 6 * density, label.size.height.toFloat()))
         drawText(label, topLeft = Offset(left, top))
     }

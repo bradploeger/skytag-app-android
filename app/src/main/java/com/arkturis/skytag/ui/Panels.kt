@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,17 +27,20 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.hardware.SensorManager
+import com.arkturis.skytag.ContactAlert
 import com.arkturis.skytag.Settings
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.OrientationTracker
@@ -57,15 +61,7 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
     val ctx = LocalContext.current
     val color = trafficColor(ac, true, c)
     val flight = Names.flight(ac.callsign)
-    val maxH = (LocalConfiguration.current.screenHeightDp * 0.42f).dp
-    Column(modifier.fillMaxWidth().heightIn(max = maxH).pfdPanel(c, highlight = color)) {
-        Row(
-            Modifier.fillMaxWidth().background(color.copy(alpha = 0.12f)).padding(start = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(flight ?: ac.label, style = monoText(15, color), modifier = Modifier.weight(1f).padding(vertical = 4.dp))
-            CloseKey(onClose)
-        }
+    Window(flight ?: ac.label, color, onClose, modifier) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,29 +115,25 @@ private fun emergencyText(ac: Aircraft): String? = when {
 
 /** The key in the corner of a window that closes it. */
 @Composable
-internal fun CloseKey(onClose: () -> Unit) {
+private fun CloseKey(onClose: () -> Unit) {
     val c = LocalPfd.current
     Box(Modifier.clickable(role = Role.Button, onClick = onClose).padding(horizontal = 14.dp).heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
         Text("CLOSE", style = monoText(12, c.text))
     }
 }
 
-/** Everything in range, nearest first. */
+/** Everything in range, nearest first. Opens in the same place as the details, so the sky above stays in view. */
 @Composable
-fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun ContactsWindow(items: List<Projected>, selectedHex: String?, nowMs: Long, onPick: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalPfd.current
-    PfdSheet("Contacts", onDismiss, "Nearest first. Tap one and the display points you to it.", scroll = false) {
-        Column {
-            Row(Modifier.fillMaxWidth().background(c.border.copy(alpha = 0.3f)).padding(horizontal = 6.dp, vertical = 3.dp)) {
-                listOf("CONTACT" to 1.35f, "TYPE" to 0.8f, "ALTITUDE" to 1f, "DISTANCE" to 1.05f, "BRG / ELEV" to 1.2f).forEach { (h, w) ->
-                    Text(h, Modifier.weight(w), style = pfdText(11, c.text, bold = false))
-                }
+    val sorted = remember(nowMs) { items.sortedBy { it.enu.groundDistM } }   // once a second
+    Window("CONTACTS", c.target, onClose, modifier) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            listOf("CONTACT" to 1.35f, "TYPE" to 0.8f, "ALTITUDE" to 1f, "DISTANCE" to 1.05f, "BRG / ELEV" to 1.2f).forEach { (h, w) ->
+                Text(h, Modifier.weight(w), style = condensedText(10, c.text.copy(alpha = 0.7f)))
             }
         }
-        val sorted = items.sortedBy { it.enu.groundDistM }
-        if (sorted.isEmpty()) {
-            Text("NO CONTACTS IN RANGE", style = pfdText(13, c.advisory))
-        }
+        if (sorted.isEmpty()) Text("NO CONTACTS IN RANGE", Modifier.padding(12.dp), style = pfdText(13, c.advisory))
         LazyColumn {
             items(sorted, key = { it.ac.hex }) { p ->
                 val ac = p.ac
@@ -151,7 +143,7 @@ fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -
                         .fillMaxWidth()
                         .then(if (sel) Modifier.background(c.selected.copy(alpha = 0.15f)) else Modifier)
                         .clickable { onPick(ac.hex) }
-                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(ac.label, Modifier.weight(1.35f), style = pfdText(13, trafficColor(ac, sel, c)), maxLines = 1)
@@ -165,6 +157,21 @@ fun NearbySheet(items: List<Projected>, selectedHex: String?, onPick: (String) -
                 }
             }
         }
+    }
+}
+
+/** A card over the sky, with a title bar and a key to close it. */
+@Composable
+internal fun Window(title: String, color: Color, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    // Upright it leaves more than half the height for the sky. Sideways it's off to one side, so it can be taller.
+    val maxH = LocalConfiguration.current.let { (it.screenHeightDp * if (it.screenWidthDp > it.screenHeightDp) 0.9f else 0.42f).dp }
+    // The empty pointerInput keeps taps on the card from reaching what's behind it.
+    Column(modifier.fillMaxWidth().heightIn(max = maxH).pointerInput(Unit) {}.pfdPanel(LocalPfd.current, highlight = color)) {
+        Row(Modifier.fillMaxWidth().background(color.copy(alpha = 0.12f)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = monoText(15, color), modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+            CloseKey(onClose)
+        }
+        content()
     }
 }
 
@@ -182,6 +189,9 @@ fun SettingsSheet(
     onSight: () -> Unit = {},
     onManifesto: () -> Unit = {},
     systemPowerSave: Boolean = false,
+    canVibrate: Boolean = true,
+    /** Plays the chosen alert once, so you know what you picked. */
+    onAlert: (ContactAlert, long: Boolean) -> Unit = { _, _ -> },
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
@@ -221,6 +231,28 @@ fun SettingsSheet(
             Text(
                 "Leaves off aircraft lower in the sky than this, such as traffic near the horizon hidden behind " +
                     "buildings or trees. A selected aircraft still shows, and the contact list shows everything.",
+                style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
+            )
+            ValueRow("New contact alert", settings.contactAlert.name + if (settings.contactAlert == ContactAlert.OFF) "" else if (settings.alertLong) ", LONG" else ", SHORT")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ContactAlert.entries.filter { it != ContactAlert.VIBRATE || canVibrate }.forEach { a ->
+                    Softkey(a.name, Modifier.weight(1f), active = settings.contactAlert == a) {
+                        onChange(settings.copy(contactAlert = a))
+                        onAlert(a, settings.alertLong)
+                    }
+                }
+            }
+            if (settings.contactAlert != ContactAlert.OFF) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("SHORT" to false, "LONG" to true).forEach { (name, long) ->
+                    Softkey(name, Modifier.weight(1f), active = settings.alertLong == long) {
+                        onChange(settings.copy(alertLong = long))
+                        onAlert(settings.contactAlert, long)
+                    }
+                }
+            }
+            Text(
+                "Tells you when a new aircraft comes into range, at most every 5 seconds. The sound stays quiet when the " +
+                    "phone is on silent.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
             SwitchRow("Show traffic on the ground", settings.showGround) { onChange(settings.copy(showGround = it)) }

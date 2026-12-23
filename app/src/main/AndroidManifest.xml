@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- For the optional new contact alert. Android grants it without asking. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Precise location is used only on the phone, to aim labels. Only a 0.1-degree grid cell is ever sent. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
