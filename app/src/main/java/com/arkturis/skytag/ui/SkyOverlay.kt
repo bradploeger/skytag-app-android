@@ -180,7 +180,7 @@ fun SkyOverlay(
         // Selected target last, on top of everything.
         onScreen.firstOrNull { it.ac.hex == selected }?.let { drawSkinTarget(skin, it, true, true, rangeM, colors, measurer) }
 
-        // Arrows at the edge toward off-screen traffic. On DRADIS the scope shows that, but it's hidden while an aircraft is
+        // Arrows at the edge toward off-screen traffic. On the Vector Scope skin the scope shows that, but it's hidden while an aircraft is
         // selected, so that one gets an arrow.
         if (sighting == null) {
             val offScreen = items.filter { !it.sp.onScreen }
