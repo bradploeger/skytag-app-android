@@ -16,10 +16,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -46,7 +49,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -76,11 +78,12 @@ fun SpotterScreen(
     var lens by remember { mutableStateOf<LensInfo?>(null) }
     val frame = remember { OverlayFrame() }
     val reader = remember { PreviewReader() }
-    var showList by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showCompassHelp by remember { mutableStateOf(false) }
-    var ask3d by remember { mutableStateOf(false) }
-    var sighting by remember { mutableStateOf<SightingSession?>(null) }
+    var showList by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showCompassHelp by rememberSaveable { mutableStateOf(false) }
+    var ask3d by rememberSaveable { mutableStateOf(false) }
+    var sighting by vm::sighting   // kept there so turning the phone doesn't end it
+    LaunchedEffect(Unit) { sighting?.restart() }   // the marker's place was for the old screen shape
     var launchPrompt by remember { mutableStateOf<Astro.Body?>(null) }
     // Once per launch, after saved settings and a location fix are in: offer a sighting if the sun or moon is up.
     val hasFix = vm.user != null
@@ -160,20 +163,13 @@ fun SpotterScreen(
                 },
         )
 
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            val rightGutter = 6.dp
-
-            Column(Modifier.fillMaxSize()) {
-                // The scope skin shows its traffic, range, lock and quality data beside the scope at the bottom.
+        SpotterLayout(
+            top = {
+                // The DRADIS display shows these beside its scope instead.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
-                if (skin == Skin.SCOPE) Spacer(Modifier.height(4.dp))
-                Advisories(
-                    vm, orientation, preciseLocation, cameraGranted,
-                    endPad = rightGutter,
-                    onCompassHelp = { showCompassHelp = true },
-                )
-                Spacer(Modifier.weight(1f))
-
+                Advisories(vm, orientation, preciseLocation, cameraGranted, onCompassHelp = { showCompassHelp = true })
+            },
+            card = {
                 val session = sighting
                 if (session != null) {
                     AutoLock(session, frame, reader)
@@ -206,13 +202,17 @@ fun SpotterScreen(
                     if (selected != null) {
                         DetailsWindow(
                             selected, sel?.enu, nowMs, onClose = { vm.selectedHex = null },
-                            modifier = Modifier.padding(horizontal = 6.dp).padding(end = rightGutter).widthIn(max = 460.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp),
                             on3d = { if (vm.settings.allow3d) vm.open3d() else ask3d = true },
                         )
                     } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
                         // Aircraft left the feed (landed, out of range or out of coverage).
                         LaunchedEffect(vm.selectedHex) { vm.selectedHex = null }
                     }
+                }
+            },
+            console = if (sighting != null) null else {
+                {
                     if (skin == Skin.SCOPE) ScopeBottom(vm, frame, frameTick, nowMs)
                     SoftkeyBar(
                         cameraGranted = cameraGranted,
@@ -221,8 +221,8 @@ fun SpotterScreen(
                         onCamera = onRequestCamera,
                     )
                 }
-            }
-        }
+            },
+        )
 
         if (showList) {
             NearbySheet(frame.listed, vm.selectedHex, onPick = { vm.selectedHex = it; showList = false }, onDismiss = { showList = false })
@@ -269,6 +269,43 @@ fun SpotterScreen(
     }
 }
 
+/**
+ * Where things go over the sky. Upright: messages at the top, then the card, scope and keys stacked at the bottom.
+ * Sideways there isn't the height for that, so the scope and keys share the bottom right corner and the card goes to
+ * their left. [console] is the scope and keys, or null while sighting.
+ */
+@Composable
+internal fun SpotterLayout(top: @Composable () -> Unit, card: @Composable () -> Unit, console: (@Composable () -> Unit)?) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+        if (maxWidth <= maxHeight) {
+            Column(Modifier.fillMaxSize()) {
+                Spacer(Modifier.height(4.dp))
+                top()
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.widthIn(max = CARD_MAX)) { card() }
+                console?.invoke()
+            }
+        } else {
+            val consoleWidth = minOf(maxWidth * 0.42f, maxHeight * 0.5f * SCOPE_ASPECT)
+            val cardWidth = minOf(maxWidth * 0.47f, CARD_MAX)   // short of the centre, where the crosshair is while sighting
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Spacer(Modifier.height(4.dp))
+                    top()
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.widthIn(max = cardWidth).padding(bottom = 6.dp)) { card() }
+                }
+                if (console != null) Column(Modifier.width(consoleWidth).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) { console() }
+            }
+        }
+    }
+}
+
+/** Cards stop growing here on wide screens. */
+internal val CARD_MAX = 472.dp
+/** The scope's width over its height. */
+internal const val SCOPE_ASPECT = 1.6f
+
 /** Top data strip on the Minimal display, which has no scope to show these beside. */
 @Composable
 private fun DataBar(vm: SpotterViewModel, frame: OverlayFrame, nowMs: Long) {
@@ -301,7 +338,6 @@ private fun Field(label: String, value: String) {
 @Composable
 private fun Advisories(
     vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean,
-    endPad: Dp = 70.dp,
     onCompassHelp: () -> Unit = {},
 ) {
     val c = LocalPfd.current
@@ -315,7 +351,7 @@ private fun Advisories(
         if (!cameraGranted) add("CAMERA OFF – PRESS CAMERA TO ENABLE" to c.text)
     }
     if (msgs.isEmpty()) return
-    Column(Modifier.padding(horizontal = 6.dp).padding(end = endPad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         msgs.forEach { (text, color) ->
             val tap = if (text == COMPASS_MSG) Modifier.clickable(onClick = onCompassHelp) else Modifier
             Text(text, style = pfdText(12, color), modifier = tap.pfdPanel(c).padding(horizontal = 8.dp, vertical = 4.dp))
@@ -359,9 +395,9 @@ private fun feedState(vm: SpotterViewModel, nowMs: Long, c: PfdColors): Pair<Str
 private fun ScopeBottom(vm: SpotterViewModel, frame: OverlayFrame, frameTick: State<Long>, nowMs: Long) {
     val c = LocalPfd.current
     val (feed, feedColor) = feedState(vm, nowMs, c)
-    // Full-width scope, with the feed status bottom left and the traffic count bottom right as plain text.
+    // The scope, with the feed status bottom left and the traffic count bottom right as plain text.
     // (The locked aircraft is magenta on the scope, and its details window opens above.)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).aspectRatio(1.6f)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(top = 4.dp).aspectRatio(SCOPE_ASPECT)) {
         RadarScope(frame, frameTick, vm.selectedHex, vm.settings.rangeNm, c, Modifier.fillMaxSize())
         Text(feed, style = monoText(13, feedColor), modifier = Modifier.align(Alignment.BottomStart))
         Row(Modifier.align(Alignment.BottomEnd), verticalAlignment = Alignment.Bottom) {

@@ -32,8 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -72,7 +75,12 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
     var view by rememberSaveable { mutableStateOf(View3d.OVERVIEW) }
     var showCredits by remember { mutableStateOf(false) }
     var topPx by remember { mutableIntStateOf(0) }
-    var bottomPx by remember { mutableIntStateOf(0) }
+    var keysPx by remember { mutableIntStateOf(0) }
+    var card by remember { mutableStateOf(IntSize.Zero) }
+    // Upright, a card covers the bottom of the scene; sideways, its left.
+    val sideways = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val bottomPx = keysPx + if (sideways) 0 else card.height
+    val leftPx = if (sideways && card.height > 0) card.width + WindowInsets.safeDrawing.getLeft(density, LayoutDirection.Ltr) else 0
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(1000) } }
 
@@ -136,8 +144,8 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
         page.look = false
     }
     LaunchedEffect(ready, fps) { if (ready) web?.run(AirspaceBridge.maxFps(fps)) }
-    LaunchedEffect(ready, topPx, bottomPx) {
-        if (ready) with(density) { web?.run(AirspaceBridge.setInsets(topPx.toDp().value.toInt(), bottomPx.toDp().value.toInt())) }
+    LaunchedEffect(ready, topPx, bottomPx, leftPx) {
+        if (ready) with(density) { web?.run(AirspaceBridge.setInsets(topPx.toDp().value.toInt(), bottomPx.toDp().value.toInt(), leftPx.toDp().value.toInt())) }
     }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF070C13))) {
@@ -171,22 +179,22 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
                 }
                 Spacer(Modifier.weight(1f))
 
-                Column(Modifier.fillMaxWidth().onSizeChanged { bottomPx = it.height + safeBottom }) {
-                    val item = other
+                val item = other
+                Column(Modifier.widthIn(max = CARD_MAX).onSizeChanged { card = it }) {
                     if (selected != null) {
-                        DetailsWindow(selected, null, nowMs, onClose = { vm.selectedHex = null }, modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 460.dp))
+                        DetailsWindow(selected, null, nowMs, onClose = { vm.selectedHex = null }, modifier = Modifier.padding(horizontal = 6.dp))
                     } else if (vm.selectedHex != null && vm.status == TrafficStatus.Live) {
                         LaunchedEffect(vm.selectedHex) { vm.selectedHex = null }   // left the feed
                     } else if (item != null) {
                         ItemWindow(item) { other = null; page.hex = null; web?.run(AirspaceBridge.select(null, null, look = false)) }
                     }
-                    Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val k = Modifier.weight(1f)
-                        Softkey("BACK", k, onClick = onClose)
-                        Softkey("MAP ${map.label}", k, enabled = ready) { map = Map3d.entries[(map.ordinal + 1) % Map3d.entries.size]; web?.run(AirspaceBridge.map(map)) }
-                        Softkey("VIEW ${view.label}", k, enabled = ready) { view = View3d.entries[(view.ordinal + 1) % View3d.entries.size]; web?.run(AirspaceBridge.view(view)) }
-                        Softkey("CREDITS", k) { showCredits = true }
-                    }
+                }
+                Row(Modifier.fillMaxWidth().onSizeChanged { keysPx = it.height + safeBottom }.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val k = Modifier.weight(1f)
+                    Softkey("BACK", k, onClick = onClose)
+                    Softkey("MAP ${map.label}", k, enabled = ready) { map = Map3d.entries[(map.ordinal + 1) % Map3d.entries.size]; web?.run(AirspaceBridge.map(map)) }
+                    Softkey("VIEW ${view.label}", k, enabled = ready) { view = View3d.entries[(view.ordinal + 1) % View3d.entries.size]; web?.run(AirspaceBridge.view(view)) }
+                    Softkey("CREDITS", k) { showCredits = true }
                 }
             }
         }
@@ -198,7 +206,7 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
 private fun ItemWindow(item: AirspaceBridge.Item, onClose: () -> Unit) {
     val c = LocalPfd.current
     // The empty pointerInput keeps taps on the window from reaching the scene behind it.
-    Column(Modifier.padding(horizontal = 6.dp).widthIn(max = 460.dp).fillMaxWidth().pointerInput(Unit) {}.pfdPanel(c, highlight = c.target)) {
+    Column(Modifier.padding(horizontal = 6.dp).fillMaxWidth().pointerInput(Unit) {}.pfdPanel(c, highlight = c.target)) {
         Row(Modifier.fillMaxWidth().background(c.target.copy(alpha = 0.12f)).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(item.title, style = pfdText(16, c.target), modifier = Modifier.weight(1f))
             CloseKey(onClose)

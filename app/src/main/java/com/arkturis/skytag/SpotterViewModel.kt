@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.arkturis.skytag.data.AdsbClient
 import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.data.Models
+import com.arkturis.skytag.ui.SightingSession
 import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.data.RetryLaterException
 import com.arkturis.skytag.privacy.CoarseLocation
@@ -70,6 +71,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { store.clear() } }
     }
     var selectedHex by mutableStateOf<String?>(null)
+
+    /** The sun or moon sighting under way, if any. */
+    var sighting by mutableStateOf<SightingSession?>(null)
 
     /** What Volume Up does instead of changing the volume. Set only while sighting the sun or moon. */
     var onVolumeUp: (() -> Unit)? = null

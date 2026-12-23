@@ -57,7 +57,8 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
     val ctx = LocalContext.current
     val color = trafficColor(ac, true, c)
     val flight = Names.flight(ac.callsign)
-    val maxH = (LocalConfiguration.current.screenHeightDp * 0.42f).dp
+    // Upright it leaves room for the sky above and the scope below. Sideways it sits beside them, so it can be taller.
+    val maxH = LocalConfiguration.current.let { (it.screenHeightDp * if (it.screenWidthDp > it.screenHeightDp) 0.9f else 0.42f).dp }
     Column(modifier.fillMaxWidth().heightIn(max = maxH).pfdPanel(c, highlight = color)) {
         Row(
             Modifier.fillMaxWidth().background(color.copy(alpha = 0.12f)).padding(start = 12.dp),

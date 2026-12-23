@@ -56,7 +56,8 @@ object AirspaceBridge {
         return "airspace.select({hex:\"$id\",look:$look});"
     }
 
-    fun setInsets(topDp: Int, bottomDp: Int) = "airspace.setInsets({top:$topDp,bottom:$bottomDp});"
+    /** How much of each edge is covered, so the scene is centered in what's left. */
+    fun setInsets(topDp: Int, bottomDp: Int, leftDp: Int) = "airspace.setInsets({top:$topDp,bottom:$bottomDp,left:$leftDp});"
 
     fun view(v: View3d) = "airspace.view(\"${v.id}\");"
 
