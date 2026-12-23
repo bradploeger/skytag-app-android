@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.arkturis.skytag.R
 
 /**
- * SkyTag's look: a warship's DRADIS console. Dark blue-black panels with cut corners and thin glowing edges,
+ * SkyTag's look: a warship's sensor console. Dark blue-black panels with cut corners and thin glowing edges,
  * fixed-width lettering for readouts and condensed lettering for everything else. The scope, the camera view, the
  * panels and the 3D view all use the pieces in this file; the fonts are the ones Airspace 3D uses.
  *
@@ -76,8 +76,8 @@ data class PfdColors(
 
 object PfdPalettes {
     /** The default. Its id is the old default's, so phones that saved that move to this look. */
-    val Dradis = PfdColors(
-        id = "g1000", name = "DRADIS",
+    val Console = PfdColors(
+        id = "g1000", name = "Console",
         target = Color(0xFF35DCFF), selected = Color(0xFFFF4DF5), text = Color(0xFFD5E0EA), value = Color(0xFFC4F3FF),
         advisory = Color(0xFFFFC24A), warning = Color(0xFFFF4B3E), special = Color(0xFFFF8A3C),
         boresight = Color(0xFFFFC24A), horizon = Color(0x8C35DCFF),
@@ -119,20 +119,20 @@ object PfdPalettes {
         panel = Color(0xF0000000), tape = Color(0xCC000000), border = Color.White,
     )
 
-    val all = listOf(Dradis, Glass, Night, Phosphor, Amber, HighContrast)
-    fun byId(id: String) = all.firstOrNull { it.id == id } ?: Dradis
+    val all = listOf(Console, Glass, Night, Phosphor, Amber, HighContrast)
+    fun byId(id: String) = all.firstOrNull { it.id == id } ?: Console
 }
 
-val LocalPfd = staticCompositionLocalOf { PfdPalettes.Dradis }
+val LocalPfd = staticCompositionLocalOf { PfdPalettes.Console }
 
 /** Display layouts. The colour scheme (PfdPalettes) applies to all of them. */
 enum class Skin(val id: String, val title: String, val blurb: String) {
-    SCOPE("scope", "DRADIS", "3D scope at the bottom, with lock markers on the sky"),
+    SCOPE("scope", "Vector Scope", "3D scope at the bottom, with lock markers on the sky"),
     MINIMAL("minimal", "Minimal", "Brackets, labels and a data bar, no scope"),
     ;
 
     companion object {
-        /** Unknown ids, including the retired "pfd" (G1000) skin, fall back to DRADIS. */
+        /** Unknown ids, including the retired "pfd" (G1000) skin, fall back to the Vector Scope. */
         fun byId(id: String) = entries.firstOrNull { it.id == id } ?: SCOPE
     }
 }
@@ -152,7 +152,7 @@ fun condensedText(size: Int, color: Color, strong: Boolean = false) =
 fun pfdText(size: Int, color: Color, bold: Boolean = true) = if (bold) monoText(size, color) else condensedText(size, color)
 
 @Composable
-fun SkyTagTheme(colors: PfdColors = PfdPalettes.Dradis, content: @Composable () -> Unit) {
+fun SkyTagTheme(colors: PfdColors = PfdPalettes.Console, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPfd provides colors) {
         MaterialTheme(
             colorScheme = darkColorScheme(

@@ -51,7 +51,7 @@ internal fun ringFraction(distM: Double, rangeM: Double): Double = (distM / rang
 internal fun sweepGlow(relDeg: Double, sweepDeg: Double): Float = (1 - (((sweepDeg - relDeg) % 180 + 180) % 180) / 180).toFloat()
 
 /**
- * DRADIS-style 3D scope: an oval volume with you at its centre, seen from behind and above. The flat oval across its
+ * The Vector Scope, a 3D scope: an oval volume with you at its centre, seen from behind and above. The flat oval across its
  * middle is your level; up is where the phone points, so contacts ahead are in its far half and those behind you in its
  * near half. A contact's spot on that oval gives its direction and distance, and a stalk gives its elevation angle
  * (square-root scaled; dashed and hanging down below the horizon). A ring standing on edge turns around you like the

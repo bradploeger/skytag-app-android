@@ -188,7 +188,7 @@ fun SpotterScreen(
             cardOpen = sighting != null || showList || selected != null,
             onCover = { right, bottom -> frame.clearRight = right; frame.clearBottom = bottom },
             top = {
-                // The DRADIS display shows these beside its scope instead.
+                // The Vector Scope display shows these beside its scope instead.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
                 Advisories(vm, orientation, preciseLocation, cameraGranted, onCompassHelp = { showCompassHelp = true })
             },
@@ -417,7 +417,7 @@ private fun feedState(vm: SpotterViewModel, nowMs: Long, c: PfdColors): Pair<Str
 }
 
 /**
- * DRADIS bottom row, kept sparse: feed age and traffic count on the left, the scope in the centre,
+ * Vector Scope bottom row, kept sparse: feed age and traffic count on the left, the scope in the centre,
  * and the locked aircraft on the right only while there is a lock. Range and GPS accuracy are in Setup.
  */
 @Composable

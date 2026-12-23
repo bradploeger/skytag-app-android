@@ -45,14 +45,14 @@ moves aircraft with a forecast along their path between updates (others stay whe
 reported), and projects them onto the screen using the camera's real focal length. On the Minimal skin, off-screen aircraft get arrows at the screen edge; pick one from
 **CONTACTS** and an arrow guides you to it.
 
-**Look.** Every screen uses one design, modelled on a DRADIS console and matched to Airspace 3D: dark panels with cut
+**Look.** Every screen uses one design, modelled on a sci-fi warship console and matched to Airspace 3D: dark panels with cut
 corners, fixed-width readouts, condensed labels, and lower-case units ("4,500 ft", "9.6 nm"). The pieces are in `ui/Pfd.kt`
 (`pfdPanel`, `Softkey`, `PfdSheet`, `drawTag`, `Readout`, `monoText`, `condensedText`); build new screens from them rather than from
 stock Material components. There are six colour schemes. The fonts are Barlow Semi Condensed and JetBrains Mono (SIL Open
 Font License; the licences are in `app/src/main/assets/airspace/vendor/fonts/`).
 
 **Displays** (SETUP → DISPLAY):
-- **DRADIS** (default, `ui/Scope.kt`): a 3D scope across the bottom of the screen, drawn as an oval volume with you at its
+- **Vector Scope** (default, `ui/Scope.kt`): a 3D scope across the bottom of the screen, drawn as an oval volume with you at its
   centre. The flat oval through the middle is your level: up is where the phone points, contacts behind you are in the near
   half, and the brighter part of the rim is what the camera sees. Contacts are squares that grow as traffic gets
   closer, on stalks that show elevation angle (square-root scaled; dashed and hanging down below the horizon). A ring turns
