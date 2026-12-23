@@ -147,7 +147,7 @@ fun SpotterScreen(
         if (vm.view3d || sighting != null) return@LaunchedEffect
         // A selected aircraft shows even below the cutoff; picking one isn't an arrival.
         val contacts = frame.items.filter { !TrafficFilter.belowCutoff(it.enu, s.minElevationDeg.toDouble()) }.map { it.ac.hex }
-        val new = watch.look(contacts, listOf(s.rangeNm, s.minElevationDeg, s.showGround), SystemClock.elapsedRealtime())
+        val new = watch.look(contacts, listOf(s.rangeNm, s.minElevationDeg, s.showGround, vm.poorVisibility(System.currentTimeMillis())), SystemClock.elapsedRealtime())
         if (new) ping.play(s.contactAlert, s.alertLong)
     }
 
@@ -190,7 +190,7 @@ fun SpotterScreen(
             top = {
                 // The Vector Scope display shows these beside its scope instead.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
-                Advisories(vm, orientation, preciseLocation, cameraGranted, onCompassHelp = { showCompassHelp = true })
+                Advisories(vm, orientation, preciseLocation, cameraGranted, frame, nowMs, onCompassHelp = { showCompassHelp = true })
             },
             card = {
                 val session = sighting
@@ -365,7 +365,7 @@ private fun Field(label: String, value: String) {
 /** Advisory messages. */
 @Composable
 private fun Advisories(
-    vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean,
+    vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean, frame: OverlayFrame, nowMs: Long,
     onCompassHelp: () -> Unit = {},
 ) {
     val c = LocalPfd.current
@@ -376,6 +376,8 @@ private fun Advisories(
         if (!precise) add("APPROX LOCATION – LABELS MAY BE OFF" to c.advisory)
         else if (u != null && (u.accuracyM ?: 0f) > 200f) add("GPS ACCURACY LOW" to c.advisory)
         if (u != null && !u.hasAltitude) add("NO GPS ALTITUDE YET" to c.advisory)
+        val murk = vm.poorVisibility(nowMs)
+        if (murk != null && frame.hazed > 0) add(Fmt.visibility(murk, frame.hazed) to c.text)
         if (!cameraGranted) add("CAMERA OFF – PRESS CAMERA TO ENABLE" to c.text)
     }
     if (msgs.isEmpty()) return

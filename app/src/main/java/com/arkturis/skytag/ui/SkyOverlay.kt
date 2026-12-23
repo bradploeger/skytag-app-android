@@ -24,6 +24,7 @@ import com.arkturis.skytag.data.Aircraft
 import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.CloudCheck
 import com.arkturis.skytag.geo.Clouds
+import com.arkturis.skytag.geo.Haze
 import com.arkturis.skytag.geo.Enu
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.geo.EnuFrame
@@ -58,6 +59,8 @@ class OverlayFrame {
     @Volatile var items: List<Projected> = emptyList()
     /** Everything in range except your own aircraft, including traffic below the cutoff (for the contact list). */
     @Volatile var listed: List<Projected> = emptyList()
+    /** How many aircraft in range were left out because they're lost in haze. */
+    @Volatile var hazed: Int = 0
     /** True azimuth of the screen centre, degrees. */
     @Volatile var aimAzDeg: Double? = null
     /** Elevation of the screen centre, degrees. */
@@ -81,6 +84,8 @@ private const val FORECAST_MIN = 5
 private const val FORECAST_STEP_S = 10.0
 private val EMERGENCY_SQUAWKS = setOf("7500", "7600", "7700")
 
+private fun isEmergency(ac: Aircraft) = ac.emergency != null || ac.squawk?.let { it in EMERGENCY_SQUAWKS } == true
+
 /**
  * 1 for very close traffic, 0 at the edge of the selected range. Log-scaled, so the size changes
  * most where it's easy to see (the first few miles) rather than evenly per mile.
@@ -92,7 +97,7 @@ fun nearness(distM: Double, rangeM: Double): Float {
 }
 
 fun trafficColor(ac: Aircraft, selected: Boolean, c: PfdColors, hidden: Boolean = false): Color = when {
-    ac.emergency != null || ac.squawk?.let { it in EMERGENCY_SQUAWKS } == true -> c.warning
+    isEmergency(ac) -> c.warning
     selected -> c.selected
     hidden -> c.muted
     ac.military -> c.special
@@ -157,6 +162,9 @@ fun SkyOverlay(
         val now = System.currentTimeMillis()
         val rangeM = s.rangeNm * NM_TO_M
         val selected = vm.selectedHex
+        val reports = if (s.cloudCheck) vm.clouds else emptyList()
+        val murk = vm.poorVisibility(now)
+        var hazed = 0
         val listed = vm.traffic.asSequence()
             .filter { s.showGround || !it.onGround }
             .mapNotNull { ac ->
@@ -165,9 +173,10 @@ fun SkyOverlay(
                 when {
                     enu.groundDistM > rangeM -> null
                     TrafficFilter.isOwnAircraft(enu, u.speedMps) -> null   // the plane you're on
+                    murk != null && Haze.hides(murk, enu) && ac.hex != selected && !isEmergency(ac) -> { hazed++; null }
                     else -> Projected(
                         ac, enu, projector.project(enu.rotatedBearing(toSensor)),
-                        if (ac.onGround || ac.displayAltFt == null) null else Clouds.check(me, at, u.geoidSepM, vm.clouds, now),
+                        if (ac.onGround || ac.displayAltFt == null) null else Clouds.check(me, at, u.geoidSepM, reports, now),
                     )
                 }
             }
@@ -177,6 +186,7 @@ fun SkyOverlay(
         val minEl = s.minElevationDeg.toDouble()
         val items = listed.filter { !TrafficFilter.belowCutoff(it.enu, minEl) || it.ac.hex == selected }
         out.listed = listed
+        out.hazed = hazed
         out.items = items
 
         // Where the selected aircraft is expected to fly in the next 5 minutes, under the brackets.

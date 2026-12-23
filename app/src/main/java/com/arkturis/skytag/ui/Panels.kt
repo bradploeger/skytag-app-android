@@ -251,7 +251,7 @@ fun SettingsSheet(
             }
             Text(
                 "Leaves off aircraft lower in the sky than this, such as traffic near the horizon hidden behind " +
-                    "buildings or trees. A selected aircraft still shows, and the contact list shows everything.",
+                    "buildings or trees. A selected aircraft still shows, and the contact list still has them.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
             SwitchRow(
@@ -259,6 +259,11 @@ fun SettingsSheet(
                 note = "Grays out aircraft that are probably hidden above an overcast, going by the latest reports from nearby " +
                     "airports. The sky where you are can differ.",
             ) { onChange(settings.copy(cloudCheck = it)) }
+            SwitchRow(
+                "Hide traffic lost in haze", settings.hazeCheck,
+                note = "When a nearby airport reports visibility under 10 miles, leaves out aircraft you probably can't see through it: the " +
+                    "far, low ones first. A note at the top says how many. Emergencies nearby still show.",
+            ) { onChange(settings.copy(hazeCheck = it)) }
             ValueRow("New contact alert", settings.contactAlert.name + if (settings.contactAlert == ContactAlert.OFF) "" else if (settings.alertLong) ", LONG" else ", SHORT")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ContactAlert.entries.filter { it != ContactAlert.VIBRATE || canVibrate }.forEach { a ->
@@ -338,7 +343,7 @@ fun SettingsSheet(
                 "Your exact location stays on this phone. To fetch traffic, the app sends only your area, rounded " +
                     "to 0.1° (about 11 km), to the Arkturis aircraft position forecaster. The forecaster gathers " +
                     "aircraft positions and flight plans from several public sources, including adsb.lol, and " +
-                    "answers from its own data, so your request isn't passed on to them. Cloud reports come the same way, " +
+                    "answers from its own data, so your request isn't passed on to them. Cloud and visibility reports come the same way, " +
                     "from the National Weather Service.",
                 style = pfdText(12, c.text, bold = false),
             )

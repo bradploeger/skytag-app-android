@@ -16,6 +16,9 @@ import com.arkturis.skytag.ui.SightingSession
 import com.arkturis.skytag.data.Names
 import com.arkturis.skytag.data.RetryLaterException
 import com.arkturis.skytag.geo.CloudReport
+import com.arkturis.skytag.geo.FT_TO_M
+import com.arkturis.skytag.geo.Haze
+import com.arkturis.skytag.geo.PoorVisibility
 import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.privacy.CoarseLocation
 import com.arkturis.skytag.sensors.UserPosition
@@ -40,7 +43,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var status by mutableStateOf(TrafficStatus.WaitingForLocation)
         private set
-    /** Airport cloud reports nearby. Empty when the check is off, or until there are some. */
+    /** Airport cloud and visibility reports nearby. Empty when both checks are off, or until there are some. */
     var clouds by mutableStateOf<List<CloudReport>>(emptyList())
         private set
     var lastUpdateMs by mutableLongStateOf(0L)
@@ -126,6 +129,14 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Poor visibility around the user, or null when it's good or unknown, the check is off, or they're up above it. */
+    fun poorVisibility(nowMs: Long): PoorVisibility? {
+        val u = user ?: return null
+        if (!current.hazeCheck || clouds.isEmpty()) return null
+        val v = Haze.near(CoarseLocation.of(u.lat, u.lon), clouds, nowMs) ?: return null
+        return v.takeUnless { u.hasAltitude && Haze.isAbove(it, (u.heightM - u.geoidSepM) / FT_TO_M) }
+    }
+
     fun onLocation(p: UserPosition) {
         user = p
     }
@@ -136,7 +147,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         cloudJob = viewModelScope.launch {
             while (isActive) {
                 val cell = user?.let { CoarseLocation.of(it.lat, it.lon) }
-                if (!settingsLoaded || !current.cloudCheck) {
+                if (!settingsLoaded || !(current.cloudCheck || current.hazeCheck)) {
                     clouds = emptyList(); cloudCell = null
                 } else if (cell != null && (cell != cloudCell || SystemClock.elapsedRealtime() >= cloudsDueMs)) {
                     cloudCell = cell
@@ -170,7 +181,11 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
                 if (traffic.isEmpty() && status != TrafficStatus.Error) status = TrafficStatus.Loading
                 var wait = if (lowPower) POLL_LOW_POWER_MS else POLL_MS
                 try {
-                    val feed = client.fetch(CoarseLocation.of(u.lat, u.lon))
+                    val feed = client.fetch(
+                        CoarseLocation.of(u.lat, u.lon),
+                        // The 3D view isn't about what you can see, so it always gets everything.
+                        seeNm = if (view3d) null else poorVisibility(System.currentTimeMillis())?.let(Haze::farthestNm),
+                    )
                     traffic = feed.aircraft
                     feedBody = feed.body.takeIf { view3d }
                     lastUpdateMs = System.currentTimeMillis()

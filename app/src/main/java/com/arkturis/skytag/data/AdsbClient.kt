@@ -19,7 +19,8 @@ import kotlin.math.ceil
  *
  * What a request carries, and nothing else:
  *  - the cell centre, at 0.1-degree precision (it only accepts a [CoarseCell]);
- *  - a fixed radius, identical for every user, so nearby users share the server's cache;
+ *  - a radius that is the same for everyone, except that the camera view asks for less when airports nearby report poor
+ *    visibility ([com.arkturis.skytag.geo.Haze]);
  *  - a generic User-Agent naming the app, replacing Android's default, which includes the phone
  *    model, Android version and build number;
  *  - `path=1`, the same for every user, which asks for forecast paths. Paths come for all aircraft at
@@ -41,7 +42,8 @@ class AdsbClient(
     private val authSecretHex: String = "",
 ) {
 
-    suspend fun fetch(cell: CoarseCell): Feed = get("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/$REQUEST_RADIUS_NM?path=1", signed = true) { body, ageMs ->
+    /** [seeNm]: nothing farther away than this can be seen in today's weather. */
+    suspend fun fetch(cell: CoarseCell, seeNm: Int? = null): Feed = get("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/${requestRadiusNm(seeNm)}?path=1", signed = true) { body, ageMs ->
         Feed(parse(body, System.currentTimeMillis() - ageMs), body)
     }
 
@@ -86,10 +88,13 @@ class AdsbClient(
         /** Largest viewing range offered in the app, nm. */
         const val MAX_RANGE_NM = 40
 
-        /** Fixed request radius: the largest range plus the worst-case distance from the user to the cell centre. */
+        /** The usual request radius: the largest range plus the worst-case distance from the user to the cell centre. */
         val REQUEST_RADIUS_NM: Int = ceil(MAX_RANGE_NM + CoarseLocation.MAX_OFFSET_NM).toInt()
 
-        /** Fixed too: far enough to have a report for any aircraft in range. */
+        internal fun requestRadiusNm(seeNm: Int?): Int =
+            if (seeNm == null) REQUEST_RADIUS_NM else minOf(REQUEST_RADIUS_NM, ceil(seeNm + CoarseLocation.MAX_OFFSET_NM).toInt())
+
+        /** Far enough to have a report for any aircraft in range. */
         val CLOUDS_RADIUS_NM: Int = ceil(MAX_RANGE_NM + CoarseLocation.MAX_OFFSET_NM + Clouds.MAX_STATION_NM).toInt()
 
         fun parseClouds(body: String): List<CloudReport> {
@@ -102,6 +107,7 @@ class AdsbClient(
                     lat = s.num("lat") ?: return@mapNotNull null, lon = s.num("lon") ?: return@mapNotNull null,
                     elevFt = s.num("elev_ft")?.toInt() ?: return@mapNotNull null,
                     timeMs = (s.num("t") ?: return@mapNotNull null).toLong() * 1000,
+                    visSm = s.num("vis_sm"),
                     layers = (0 until layers.length()).mapNotNull { j ->
                         val l = layers.optJSONArray(j)
                         val cover = CloudLayer.Cover.entries.firstOrNull { it.name == l?.optString(0) }

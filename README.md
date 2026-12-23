@@ -33,6 +33,7 @@ apps since 31 Aug 2026).
 | The two network calls (traffic and cloud reports) and their parsers | `data/AdsbClient.kt` |
 | Aircraft model + dead reckoning between updates | `data/Aircraft.kt` |
 | Whether clouds are probably in the way of an aircraft | `geo/Clouds.kt` |
+| Whether an aircraft is lost in haze | `geo/Haze.kt` |
 | Geodesy (WGS84 → East-North-Up) and camera projection | `geo/Geo.kt`, `geo/Projector.kt` |
 | Colour schemes, softkeys, panel style | `ui/Pfd.kt` |
 | Overlay drawing (brackets, lock markers, data tags, horizon, edge chevrons) | `ui/SkyOverlay.kt` |
@@ -74,6 +75,12 @@ your line of sight goes through the clouds, which for an aircraft low in the sky
 20,000 ft (usually thin), don't gray anything out; the details card says they may hide it. Reports older than 100 minutes or from more than 25 nm away
 are ignored. The forecaster downloads every report from the National Weather Service at once and answers `/v2/clouds/{lat}/{lon}/{nm}`,
 so the phone contacts nobody new. Without that endpoint the app works as before.
+
+**Lost in haze** (SETUP → TRAFFIC → Hide traffic lost in haze, on by default, `geo/Haze.kt`): when the airport nearest your grid cell reports
+visibility under 10 miles, aircraft you probably can't see through it are left out, and a note at the top says how many. Most
+murk is in the lowest few thousand feet (5,000 ft is assumed), so what counts is how much of your line of sight is in it: in 3-mile visibility a low
+aircraft 10 nm away is hidden, and a jet at 35,000 ft at the same distance isn't. The selected aircraft and emergencies aren't hidden. Under about 5 miles,
+the app also asks the server for a smaller area, and nothing beyond it shows.
 
 **From and to.** The details card shows the departure and arrival airports of aircraft with an FAA flight plan, when the
 forecaster sends them (`dep`, `arr`). Cities come from a table built into the app (`scripts/build-airports.py`, data from
@@ -138,8 +145,9 @@ anywhere in the system.
   traffic (`/v2/point/40.6/-73.8/45`) and, every 5 minutes, cloud reports (`/v2/clouds/40.6/-73.8/70`). `CoarseCell` is the only
   type the network code accepts, and it can only format one decimal place (tested against 200,000
   random positions).
-- The radius is fixed (45 nm = largest range 40 nm + worst-case 4.3 nm cell offset), so it reveals
-  nothing and nearby users share the server's cache.
+- The radius is 45 nm (largest range 40 nm + worst-case 4.3 nm cell offset) for everyone, whatever range they choose. The one exception: when the
+  airport nearest the grid cell reports poor visibility, the camera view asks for less, in 5 nm steps. That depends on
+  the public weather, on the grid cell, and on whether the haze check is on, the 3D view is open or the phone is high above the haze. It never carries a finer location.
 - `X-SkyTag-Auth: v1.<8-digit TOTP>` (RFC 6238, 30 s) proves a request comes from SkyTag, so only the app
   steers where the forecaster spends its adsb.lol queries. Every copy shares the secret, so the code is
   the same for all users at any moment and identifies no one. The secret is supplied at build time
