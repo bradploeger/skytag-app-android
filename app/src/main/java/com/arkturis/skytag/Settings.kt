@@ -27,6 +27,8 @@ data class Settings(
     val contactAlert: ContactAlert = ContactAlert.OFF,
     /** Use the long version of the contact alert. */
     val alertLong: Boolean = false,
+    /** In the 3D view, mark where the user is and the part of the sky the phone is pointed at. */
+    val showViewIn3d: Boolean = true,
     /** The user has agreed to the 3D view loading maps from other organizations' servers. */
     val allow3d: Boolean = false,
 ) {
@@ -45,7 +47,7 @@ data class Settings(
         K_RANGE to rangeNm, K_SCALE to scale, K_OFFSET to headingOffsetDeg,
         K_GROUND to showGround, K_PALETTE to paletteId, K_SKIN to skinId, K_SUN_MOON to showSunMoon,
         K_ASK_SIGHT to askSightOnLaunch, K_MIN_EL to minElevationDeg, K_LOW_POWER to lowPower,
-        K_ALLOW_3D to allow3d,
+        K_ALLOW_3D to allow3d, K_VIEW_3D to showViewIn3d,
         K_ALERT to contactAlert.id, K_ALERT_LONG to alertLong,
     )
 
@@ -61,6 +63,7 @@ data class Settings(
         const val K_MIN_EL = "min_elevation_deg"
         const val K_LOW_POWER = "low_power"
         const val K_ALLOW_3D = "allow_3d"
+        const val K_VIEW_3D = "show_view_in_3d"
         const val K_ALERT = "contact_alert"
         const val K_ALERT_LONG = "contact_alert_long"
 
@@ -79,6 +82,7 @@ data class Settings(
                 minElevationDeg = (m[K_MIN_EL] as? Float) ?: d.minElevationDeg,
                 lowPower = (m[K_LOW_POWER] as? Boolean) ?: d.lowPower,
                 allow3d = (m[K_ALLOW_3D] as? Boolean) ?: d.allow3d,
+                showViewIn3d = (m[K_VIEW_3D] as? Boolean) ?: d.showViewIn3d,
                 contactAlert = ContactAlert.entries.firstOrNull { it.id == m[K_ALERT] } ?: d.contactAlert,
                 alertLong = (m[K_ALERT_LONG] as? Boolean) ?: d.alertLong,
             ).sanitized()

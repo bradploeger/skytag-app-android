@@ -40,6 +40,10 @@ import kotlin.math.sin
 /** One aircraft as placed on screen this frame. [enu] is relative to the user, true-north frame. */
 class Projected(val ac: Aircraft, val enu: Enu, val sp: ScreenPoint)
 
+/** Focal length of the picture in a view this size, in pixels, with the user's scale correction. Without a camera it's 60° wide. */
+internal fun focalPx(w: Float, h: Float, lens: LensInfo?, scale: Float) = scale *
+    if (lens != null) Projector.focalForPreview(w, h, lens.focalMm, lens.sensorLongMm, lens.streamAspect) else Projector.focalForFov(w, h, 60f)
+
 /** What the overlay last drew, shared with the scope, the tap handler and the details window. */
 class OverlayFrame {
     /** Aircraft shown on screen: in range, not below the elevation cutoff (unless selected), not your own. */
@@ -113,12 +117,7 @@ fun SkyOverlay(
             return@Canvas
         }
         val s = vm.settings
-        val baseFocal = if (cameraOn && lens != null) {
-            Projector.focalForPreview(size.width, size.height, lens.focalMm, lens.sensorLongMm, lens.streamAspect)
-        } else {
-            Projector.focalForFov(size.width, size.height, 60f)
-        }
-        val focal = baseFocal * s.scale
+        val focal = focalPx(size.width, size.height, lens.takeIf { cameraOn }, s.scale)
         val projector = Projector(matrix, size.width, size.height, focal)
         // The sensor's "north" is magnetic north; rotate true-north vectors into that frame, plus the user's trim.
         val toSensor = u.declinationDeg + s.headingOffsetDeg

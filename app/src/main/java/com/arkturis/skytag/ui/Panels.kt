@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.hardware.SensorManager
@@ -70,6 +72,7 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
                 Column(Modifier.weight(1f)) {
                     Text(Names.type(ac), style = condensedText(15, c.text, strong = true))
                     if (flight == null && ac.operator != null) Text(ac.operator, style = condensedText(12, c.text))
+                    if (ac.departure != null || ac.arrival != null) FlightRoute(ac.departure, ac.arrival)
                     if (ac.military) Text("MILITARY", style = monoText(12, c.special))
                     val age = ((nowMs - ac.reportTimeMs) / 1000.0).roundToInt().coerceAtLeast(0)
                     Text("Reported $age s ago", style = condensedText(11, c.text.copy(alpha = 0.7f)))
@@ -102,6 +105,23 @@ fun DetailsWindow(ac: Aircraft, enu: Enu?, nowMs: Long, onClose: () -> Unit, mod
                 }
             }
         }
+    }
+}
+
+/** Where the flight is from and going to, by its flight plan: LGA → ATL, with the cities under it. */
+@Composable
+private fun FlightRoute(from: String?, to: String?) {
+    val c = LocalPfd.current
+    val a = from?.let(Names::airport)
+    val b = to?.let(Names::airport)
+    val inWords = when {
+        a == null -> "To ${b?.city ?: b?.code}"
+        b == null -> "From ${a.city ?: a.code}"
+        else -> "${a.city ?: a.code} to ${b.city ?: b.code}"
+    }
+    Column(Modifier.padding(vertical = 3.dp).clearAndSetSemantics { contentDescription = inWords }) {
+        Text("${a?.code ?: "?"} → ${b?.code ?: "?"}", style = monoText(15, c.value))
+        if (a?.city != null || b?.city != null) Text(inWords, style = condensedText(12, c.text))
     }
 }
 
@@ -261,6 +281,12 @@ fun SettingsSheet(
             Skin.entries.forEach { sk ->
                 SkinRow(sk, selected = sk.id == settings.skinId) { onChange(settings.copy(skinId = sk.id)) }
             }
+
+            SwitchRow(
+                "Show your view in 3D", settings.showViewIn3d,
+                note = "The 3D view marks where you are and the part of the sky your phone is pointed at. Your position is only " +
+                    "drawn on this phone, but it will be in any screenshot you share.",
+            ) { onChange(settings.copy(showViewIn3d = it)) }
 
             Section("COLORS")
             PfdPalettes.all.forEach { p ->

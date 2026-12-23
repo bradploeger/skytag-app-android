@@ -15,6 +15,9 @@ data class ScreenPoint(
     val edgeAngle: Float,
 )
 
+/** What the screen shows: the direction of its centre, which way is up in it, and the tangents of half its width and height. */
+data class ViewCone(val look: Enu, val up: Enu, val tanX: Double, val tanY: Double)
+
 /**
  * Pinhole projection of East-North-Up directions onto the screen.
  *
@@ -59,6 +62,13 @@ class Projector(
             r[6] * sx + r[7] * sy + r[8] * sz,
         )
     }
+
+    /** The part of the sky on screen, as true-north directions. [toSensor] is what's added to true bearings to match the compass. */
+    fun viewCone(toSensor: Double) = ViewCone(
+        look = Enu(-rotation[2].toDouble(), -rotation[5].toDouble(), -rotation[8].toDouble()).rotatedBearing(-toSensor),
+        up = Enu(rotation[1].toDouble(), rotation[4].toDouble(), rotation[7].toDouble()).rotatedBearing(-toSensor),
+        tanX = width / 2.0 / focalPx, tanY = height / 2.0 / focalPx,
+    )
 
     /** Where the screen centre is pointing: compass bearing (magnetic) and elevation, degrees. */
     fun aim(): Pair<Double, Double> {

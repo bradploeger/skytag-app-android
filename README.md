@@ -67,6 +67,10 @@ is on silent. Several arrivals at once make one alert, at least 5 seconds apart.
 The main screen has only CONTACTS and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
 Setup.
 
+**From and to.** The details card shows the departure and arrival airports of aircraft with an FAA flight plan, when the
+forecaster sends them (`dep`, `arr`). Cities come from a table built into the app (`scripts/build-airports.py`, data from
+[OurAirports](https://ourairports.com/data/), public domain), so looking one up never uses the network.
+
 **Aircraft models.** The details card shows a turning model of the aircraft's class, the same shapes as Airspace 3D
 (`ui/ModelView.kt`). After rebuilding the 3D page, run `node scripts/build-models.js` to update them.
 
@@ -77,7 +81,9 @@ Setup.
 **3D view.** Tap an aircraft, then VIEW IN 3D, to see it among the traffic, FAA airspace, charts and terrain
 around you. This is [Airspace 3D](https://bradploeger.com/tools/airspace/) in its app mode, bundled in
 `app/src/main/assets/airspace/` and shown in a web view; SkyTag draws the controls and passes in the traffic it
-already fetched. The camera and compass are off while it's open. Don't edit the bundled copy by hand: change the page in
+already fetched. A cyan wedge from your position shows the part of the sky your phone is pointed at, in real distances and
+altitudes, so an aircraft inside it is one the camera view would show (Setup → DISPLAY → Show your view in 3D). The camera
+is off while it's open, and with that switch off so is the compass. Don't edit the bundled copy by hand: change the page in
 the [website repo](https://github.com/bradploeger/bradploeger.github.io), then rebuild it from a checkout next to this one:
 
 ```sh
@@ -140,7 +146,8 @@ anywhere in the system.
 - **The 3D view** is the one part that contacts anyone else: the FAA's map services (hosted by Esri), USGS, Amazon Web
   Services (terrain), `tfr.arkturis.com` and, if that is down, GitHub (the same nationwide TFR list). It asks before the
   first use. They see the phone's IP address and map requests for the area around the selected aircraft, rounded
-  to 0.1°. The user's own grid cell is never sent to them. The aircraft can be up to about 50 nm away, so the request does
+  to 0.1°. The user's own grid cell is never sent to them. The exact position is passed to the bundled page only to draw where
+  the phone is pointed (`AirspaceBridge.setViewer`); no request uses it, and the page doesn't keep it. The aircraft can be up to about 50 nm away, so the request does
   hint at the wider region. Any other server is refused
   (`AirspaceBridge.ALLOWED_HOSTS`), and all code is bundled. It sends `SkyTag/1` as its User-Agent, keeps no cookies or page
   storage, and wipes its map cache when it opens and closes (and at the next launch, if the app was killed). WebView

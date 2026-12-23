@@ -2,6 +2,7 @@ package com.arkturis.skytag.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.view.Surface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.TrafficStatus
 import com.arkturis.skytag.privacy.CoarseLocation
+import com.arkturis.skytag.geo.Projector
+import com.arkturis.skytag.sensors.OrientationTracker
 import com.arkturis.skytag.view3d.AirspaceBridge
 import com.arkturis.skytag.view3d.AirspaceWeb
 import com.arkturis.skytag.view3d.Map3d
@@ -59,7 +63,7 @@ private class PageState { var hex: String? = null; var moving = false; var look 
  * so the map servers are never asked for the user's own area.
  */
 @Composable
-fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Unit) {
+fun Airspace3dScreen(vm: SpotterViewModel, orientation: OrientationTracker, cameraGranted: Boolean, lowPower: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val c = LocalPfd.current
     val density = LocalDensity.current
@@ -149,7 +153,29 @@ fun Airspace3dScreen(vm: SpotterViewModel, lowPower: Boolean, onClose: () -> Uni
         if (ready) with(density) { web?.run(AirspaceBridge.setInsets(topPx.toDp().value.toInt(), bottomPx.toDp().value.toInt(), rightPx.toDp().value.toInt())) }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF070C13))) {
+    // Where the phone points, as the camera view would show it. The page glides between updates.
+    var screen by remember { mutableStateOf(IntSize.Zero) }
+    val androidView = LocalView.current
+    LaunchedEffect(ready, areaCount, vm.settings.showViewIn3d, lowPower) {
+        if (!ready) return@LaunchedEffect
+        var sent = ""
+        while (true) {
+            val u = vm.user
+            val s = vm.settings
+            val m = if (s.showViewIn3d && u != null && screen.width > 0) orientation.screenToWorld(androidView.display?.rotation ?: Surface.ROTATION_0) else null
+            val cone = m?.let {
+                val w = screen.width.toFloat()
+                val h = screen.height.toFloat()
+                Projector(it, w, h, focalPx(w, h, vm.lens.takeIf { cameraGranted }, s.scale)).viewCone(u!!.declinationDeg + s.headingOffsetDeg)
+            }
+            val js = AirspaceBridge.setViewer(u, cone, s.rangeNm)
+            if (js != sent) { sent = js; web?.run(js) }
+            if (!s.showViewIn3d) break
+            delay(if (lowPower) 250L else 100L)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF070C13)).onSizeChanged { screen = it }) {
         web?.let { w -> AndroidView(factory = { w.view }, modifier = Modifier.fillMaxSize()) }
 
         Column(Modifier.fillMaxSize()) {
