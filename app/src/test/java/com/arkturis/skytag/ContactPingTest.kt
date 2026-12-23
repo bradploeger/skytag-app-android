@@ -41,9 +41,11 @@ class ContactPingTest {
     }
 
     @Test fun toneStartsAndEndsQuietlyAndNeverClips() {
-        val p = ContactPing.samples()
-        assertEquals(48_510, p.size)
-        assertTrue(abs(p.first().toInt()) < 50 && abs(p.last().toInt()) < 50)
-        assertTrue(p.maxOf { abs(it.toInt()) } in 6_000..16_000)
+        for ((long, size) in listOf(false to 48_510, true to 114_660)) {
+            val p = ContactPing.samples(long)
+            assertEquals(size, p.size)
+            assertTrue(abs(p.first().toInt()) < 50 && abs(p.last().toInt()) < 50)
+            assertTrue(p.maxOf { abs(it.toInt()) } in 6_000..16_000)
+        }
     }
 }

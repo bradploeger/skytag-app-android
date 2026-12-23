@@ -148,7 +148,7 @@ fun SpotterScreen(
         // A selected aircraft shows even below the cutoff; picking one isn't an arrival.
         val contacts = frame.items.filter { !TrafficFilter.belowCutoff(it.enu, s.minElevationDeg.toDouble()) }.map { it.ac.hex }
         val new = watch.look(contacts, listOf(s.rangeNm, s.minElevationDeg, s.showGround), SystemClock.elapsedRealtime())
-        if (new && s.contactPing) ping.play()
+        if (new) ping.play(s.contactAlert, s.alertLong)
     }
 
     val tapRadiusPx = with(LocalDensity.current) { 44.dp.toPx() }
@@ -258,7 +258,7 @@ fun SpotterScreen(
                 onCompassHelp = { showSettings = false; showCompassHelp = true },
                 gpsAccuracyM = vm.user?.accuracyM,
                 systemPowerSave = systemPowerSave,
-                onPing = ping::play,
+                canVibrate = ping.canVibrate, onAlert = ping::play,
                 onSight = { showSettings = false; sighting = startSighting(vm) },
                 onManifesto = {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MANIFESTO_URL)))

@@ -60,9 +60,9 @@ Font License; the licences are in `app/src/main/assets/airspace/vendor/fonts/`).
   details card take its place while they're open, and an arrow at the edge points to a selected aircraft that's out of view.
 - **Minimal**: corner brackets and data tags, a small centre cross and a data bar across the top, with no scope.
 
-**Contact ping** (SETUP → TRAFFIC, off by default, `ContactPing.kt`): a soft tone when a new aircraft comes into range, made in
-code rather than played from a recording. Several at once make one ping, at least 5 seconds apart, and it stays quiet when
-the phone is on silent.
+**New contact alert** (SETUP → TRAFFIC, off by default, `ContactPing.kt`): a soft tone or a vibration, each short or long,
+when a new aircraft comes into range. The tone is made in code rather than played from a recording, and stays quiet when the phone
+is on silent. Several arrivals at once make one alert, at least 5 seconds apart.
 
 The main screen has only CONTACTS and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
 Setup.

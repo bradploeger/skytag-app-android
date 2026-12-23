@@ -5,13 +5,13 @@ import org.junit.Test
 
 class SettingsTest {
     @Test fun roundTrip() {
-        val s = Settings(rangeNm = 40f, scale = 1.12f, headingOffsetDeg = -7f, showGround = true, paletteId = "night", skinId = "scope", showSunMoon = false, askSightOnLaunch = false, minElevationDeg = 3f, lowPower = true, allow3d = true, contactPing = true)
+        val s = Settings(rangeNm = 40f, scale = 1.12f, headingOffsetDeg = -7f, showGround = true, paletteId = "night", skinId = "scope", showSunMoon = false, askSightOnLaunch = false, minElevationDeg = 3f, lowPower = true, allow3d = true, contactAlert = ContactAlert.VIBRATE, alertLong = true)
         assertEquals(s, Settings.fromMap(s.toMap()))
     }
 
     @Test fun missingOrWrongTypesFallBack() {
         assertEquals(Settings(), Settings.fromMap(emptyMap()))
-        val m = mapOf(Settings.K_RANGE to "far", Settings.K_SCALE to 2, Settings.K_GROUND to "yes", Settings.K_SKIN to 7)
+        val m = mapOf(Settings.K_RANGE to "far", Settings.K_SCALE to 2, Settings.K_GROUND to "yes", Settings.K_SKIN to 7, Settings.K_ALERT to "bell")
         assertEquals(Settings(), Settings.fromMap(m))
     }
 

@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.hardware.SensorManager
+import com.arkturis.skytag.ContactAlert
 import com.arkturis.skytag.Settings
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.OrientationTracker
@@ -188,8 +189,9 @@ fun SettingsSheet(
     onSight: () -> Unit = {},
     onManifesto: () -> Unit = {},
     systemPowerSave: Boolean = false,
-    /** Plays the contact ping once, so you hear what you turned on. */
-    onPing: () -> Unit = {},
+    canVibrate: Boolean = true,
+    /** Plays the chosen alert once, so you know what you picked. */
+    onAlert: (ContactAlert, long: Boolean) -> Unit = { _, _ -> },
 ) {
     val c = LocalPfd.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
@@ -231,10 +233,28 @@ fun SettingsSheet(
                     "buildings or trees. A selected aircraft still shows, and the contact list shows everything.",
                 style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
             )
-            SwitchRow(
-                "Contact ping", settings.contactPing,
-                note = "Sounds when a new aircraft comes into view range, at most every 5 seconds. Quiet when the phone is on silent.",
-            ) { onChange(settings.copy(contactPing = it)); if (it) onPing() }
+            ValueRow("New contact alert", settings.contactAlert.name + if (settings.contactAlert == ContactAlert.OFF) "" else if (settings.alertLong) ", LONG" else ", SHORT")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ContactAlert.entries.filter { it != ContactAlert.VIBRATE || canVibrate }.forEach { a ->
+                    Softkey(a.name, Modifier.weight(1f), active = settings.contactAlert == a) {
+                        onChange(settings.copy(contactAlert = a))
+                        onAlert(a, settings.alertLong)
+                    }
+                }
+            }
+            if (settings.contactAlert != ContactAlert.OFF) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("SHORT" to false, "LONG" to true).forEach { (name, long) ->
+                    Softkey(name, Modifier.weight(1f), active = settings.alertLong == long) {
+                        onChange(settings.copy(alertLong = long))
+                        onAlert(settings.contactAlert, long)
+                    }
+                }
+            }
+            Text(
+                "Tells you when a new aircraft comes into range, at most every 5 seconds. The sound stays quiet when the " +
+                    "phone is on silent.",
+                style = pfdText(11, c.text.copy(alpha = 0.7f), bold = false),
+            )
             SwitchRow("Show traffic on the ground", settings.showGround) { onChange(settings.copy(showGround = it)) }
 
             Section("DISPLAY")
