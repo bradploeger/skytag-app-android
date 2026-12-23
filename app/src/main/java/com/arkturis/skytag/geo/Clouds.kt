@@ -8,8 +8,14 @@ data class CloudLayer(val cover: Cover, val baseFt: Int) {
     enum class Cover { FEW, SCT, BKN, OVC }
 }
 
-/** The sky as an airport last reported it. No layers means clear, at least as high as its sensor looks (12,000 ft at many airports). */
-class CloudReport(val station: String, val lat: Double, val lon: Double, val elevFt: Int, val timeMs: Long, val layers: List<CloudLayer>)
+/**
+ * The sky as an airport last reported it. No layers means clear, at least as high as its sensor looks (12,000 ft at many airports).
+ * [visSm] is the visibility at ground level in statute miles, where 10 means 10 or more, or null if it isn't given.
+ */
+class CloudReport(
+    val station: String, val lat: Double, val lon: Double, val elevFt: Int, val timeMs: Long, val layers: List<CloudLayer>,
+    val visSm: Double? = null,
+)
 
 /**
  * What the clouds do to the view of one aircraft. [hidden]: there's a solid overcast in between, so it's probably out of

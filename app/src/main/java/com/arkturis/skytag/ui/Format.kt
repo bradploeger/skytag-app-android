@@ -3,6 +3,7 @@ package com.arkturis.skytag.ui
 import com.arkturis.skytag.geo.CloudCheck
 import com.arkturis.skytag.geo.CloudLayer
 import com.arkturis.skytag.geo.NM_TO_M
+import com.arkturis.skytag.geo.PoorVisibility
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -39,6 +40,11 @@ object Fmt {
         val cover = if (k.layer.cover == CloudLayer.Cover.OVC) "overcast" else "broken clouds"
         val ago = ((nowMs - k.reportMs) / 60_000).coerceAtLeast(0)
         return (if (k.hidden) "Probably above the clouds. " else "Clouds may hide it at times. ") + "${k.station}: $cover at ${alt(k.layer.baseFt)}, $ago min ago"
+    }
+    /** "VISIBILITY 2.5 MI AT KLGA – 6 AIRCRAFT HIDDEN" */
+    fun visibility(v: PoorVisibility, hidden: Int): String {
+        val mi = if (v.visSm < 0.25) "UNDER ¼" else String.format(Locale.US, "%.2f", v.visSm).trimEnd('0').trimEnd('.')
+        return "VISIBILITY $mi MI AT ${v.station} – $hidden AIRCRAFT HIDDEN"
     }
     /** Azimuth tape label: compass letters at the cardinal and intercardinal points, else three digits. */
     fun azLabel(deg: Int): String {
