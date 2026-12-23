@@ -282,6 +282,12 @@ fun SettingsSheet(
                 SkinRow(sk, selected = sk.id == settings.skinId) { onChange(settings.copy(skinId = sk.id)) }
             }
 
+            SwitchRow(
+                "Show your view in 3D", settings.showViewIn3d,
+                note = "The 3D view marks where you are and the part of the sky your phone is pointed at. Your position is only " +
+                    "drawn on this phone, but it will be in any screenshot you share.",
+            ) { onChange(settings.copy(showViewIn3d = it)) }
+
             Section("COLORS")
             PfdPalettes.all.forEach { p ->
                 PaletteRow(p, selected = p.id == settings.paletteId) { onChange(settings.copy(paletteId = p.id)) }

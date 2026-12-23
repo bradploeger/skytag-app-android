@@ -61,7 +61,6 @@ import com.arkturis.skytag.ContactPing
 import com.arkturis.skytag.ContactWatch
 import com.arkturis.skytag.camera.CameraPreview
 import com.arkturis.skytag.camera.PreviewReader
-import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.LocationTracker
@@ -81,7 +80,7 @@ fun SpotterScreen(
     val c = LocalPfd.current
     val orientation = remember { OrientationTracker(ctx) }
     val location = remember { LocationTracker(ctx) { vm.onLocation(it) } }
-    var lens by remember { mutableStateOf<LensInfo?>(null) }
+    var lens by vm::lens
     val frame = remember { OverlayFrame() }
     val reader = remember { PreviewReader() }
     var showList by rememberSaveable { mutableStateOf(false) }
@@ -111,9 +110,10 @@ fun SpotterScreen(
         vm.start()
         onPauseOrDispose { vm.stop() }
     }
-    // The 3D view doesn't use the compass or camera, so they're off while it's open.
-    LifecycleResumeEffect(vm.view3d) {
-        if (!vm.view3d) orientation.start()
+    // In the 3D view the camera is off, and so is the compass unless it's drawing where the phone points.
+    val needCompass = !vm.view3d || vm.settings.showViewIn3d
+    LifecycleResumeEffect(needCompass) {
+        if (needCompass) orientation.start()
         onPauseOrDispose { orientation.stop() }
     }
     LifecycleResumeEffect(lowPower) {
@@ -155,7 +155,7 @@ fun SpotterScreen(
     val skin = Skin.byId(vm.settings.skinId)
 
     if (vm.view3d) {
-        Airspace3dScreen(vm, lowPower, onClose = { vm.close3d() })
+        Airspace3dScreen(vm, orientation, cameraGranted, lowPower, onClose = { vm.close3d() })
         return
     }
 

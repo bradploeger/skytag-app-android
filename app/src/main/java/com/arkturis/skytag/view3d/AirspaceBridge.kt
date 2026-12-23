@@ -1,7 +1,11 @@
 package com.arkturis.skytag.view3d
 
+import com.arkturis.skytag.geo.Enu
+import com.arkturis.skytag.geo.FT_TO_M
+import com.arkturis.skytag.geo.ViewCone
 import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.privacy.CoarseLocation
+import com.arkturis.skytag.sensors.UserPosition
 import org.json.JSONObject
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -58,6 +62,21 @@ object AirspaceBridge {
 
     /** How much of each edge is covered, so the scene is centered in what's left. */
     fun setInsets(topDp: Int, bottomDp: Int, rightDp: Int) = "airspace.setInsets({top:$topDp,bottom:$bottomDp,right:$rightDp});"
+
+    /**
+     * Marks the user and what their phone is pointed at, or nothing for null. This is the one place the exact position goes to the
+     * page. The page only draws it: it's in none of its requests (see tools/airspace/app/README.md in the website repo).
+     */
+    fun setViewer(at: UserPosition?, cone: ViewCone?, rangeNm: Float): String {
+        if (at == null || cone == null) return "airspace.setViewer(null);"
+        val values = with(cone) { listOf(at.lat, at.lon, at.heightM, look.e, look.n, look.u, up.e, up.n, up.u, tanX, tanY) }
+        if (values.any { !it.isFinite() }) return "airspace.setViewer(null);"
+        fun n(v: Double, digits: Int = 4) = "%.${digits}f".format(java.util.Locale.US, v)
+        fun dir(d: Enu) = "[${n(d.e)},${n(d.n)},${n(d.u)}]"
+        val altFt = if (at.hasAltitude) n((at.heightM - at.geoidSepM) / FT_TO_M, 0) else "null"
+        return "airspace.setViewer({lat:${n(at.lat, 5)},lon:${n(at.lon, 5)},altFt:$altFt,look:${dir(cone.look)},up:${dir(cone.up)}," +
+            "tanX:${n(cone.tanX)},tanY:${n(cone.tanY)},rangeNm:${n(rangeNm.toDouble(), 0)}});"
+    }
 
     fun view(v: View3d) = "airspace.view(\"${v.id}\");"
 

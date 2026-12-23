@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.arkturis.skytag.data.AdsbClient
 import com.arkturis.skytag.data.Aircraft
+import com.arkturis.skytag.camera.LensInfo
 import com.arkturis.skytag.data.Models
 import com.arkturis.skytag.ui.SightingSession
 import com.arkturis.skytag.data.Names
@@ -74,6 +75,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The sun or moon sighting under way, if any. */
     var sighting by mutableStateOf<SightingSession?>(null)
+
+    /** The camera's lens, once the preview has started. The 3D view uses it to draw what the camera covers. */
+    var lens by mutableStateOf<LensInfo?>(null)
 
     /** What Volume Up does instead of changing the volume. Set only while sighting the sun or moon. */
     var onVolumeUp: (() -> Unit)? = null

@@ -1,6 +1,8 @@
 package com.arkturis.skytag
 
+import com.arkturis.skytag.geo.Projector
 import com.arkturis.skytag.privacy.CoarseLocation
+import com.arkturis.skytag.sensors.UserPosition
 import com.arkturis.skytag.view3d.AirspaceBridge
 import com.arkturis.skytag.view3d.AirspaceBridge.Event
 import com.arkturis.skytag.view3d.Map3d
@@ -42,6 +44,23 @@ class AirspaceBridgeTest {
         assertEquals("airspace.select({hex:\"~2c0f1e\",look:false});", AirspaceBridge.select("2c0f1e", "{\"hex\":\"~2C0F1E\"}", false))
         assertEquals("airspace.select(null);", AirspaceBridge.select(null, null, true))
         assertEquals("airspace.select(null);", AirspaceBridge.select("\"});alert(1)", null, true))
+    }
+
+    @Test fun sendsWhereThePhonePoints() {
+        // Upright phone facing magnetic north, where magnetic north is 13 degrees west of true north.
+        val facingNorth = floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 1f, 0f)
+        val cone = Projector(facingNorth, 1000f, 2000f, 1000f).viewCone(-13.0)
+        assertEquals(347.0, cone.look.bearingDeg, 0.01); assertEquals(0.0, cone.look.elevationDeg, 0.01)
+        assertEquals(90.0, cone.up.elevationDeg, 0.01); assertEquals(0.5, cone.tanX, 1e-6); assertEquals(1.0, cone.tanY, 1e-6)
+        val u = UserPosition(40.74512, -73.95671, heightM = -20.0, hasAltitude = true, accuracyM = 5f, geoidSepM = -32.0, declinationDeg = -13.0)
+        assertEquals(
+            "airspace.setViewer({lat:40.74512,lon:-73.95671,altFt:39,look:[-0.2250,0.9744,0.0000],up:[0.0000,0.0000,1.0000],tanX:0.5000,tanY:1.0000,rangeNm:30});",
+            AirspaceBridge.setViewer(u, cone, 30f).replace("-0.0000", "0.0000"),
+        )
+        assertTrue(AirspaceBridge.setViewer(u.copy(hasAltitude = false), cone, 30f).contains("altFt:null"))
+        assertEquals("airspace.setViewer(null);", AirspaceBridge.setViewer(null, cone, 30f))
+        assertEquals("airspace.setViewer(null);", AirspaceBridge.setViewer(u, null, 30f))
+        assertTrue(File(assets, "airspace/index.html").readText().contains("setViewer(v) {"))
     }
 
     @Test fun readsEvents() {
