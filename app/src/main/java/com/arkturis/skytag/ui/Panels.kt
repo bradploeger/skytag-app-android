@@ -301,7 +301,7 @@ fun SettingsSheet(
 
             Section("COLORS")
             PfdPalettes.all.forEach { p ->
-                PaletteRow(p, selected = p.id == settings.paletteId) { onChange(settings.copy(paletteId = p.id)) }
+                PaletteRow(p, selected = p.id == PfdPalettes.byId(settings.paletteId).id) { onChange(settings.copy(paletteId = p.id)) }
             }
 
             Section("CALIBRATION")
