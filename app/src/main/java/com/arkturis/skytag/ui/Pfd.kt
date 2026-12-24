@@ -79,19 +79,23 @@ data class PfdColors(
 
 object PfdPalettes {
     /** The default. Its id is the old default's, so phones that saved that move to this look. */
-    val Console = PfdColors(
-        id = "g1000", name = "Console",
+    val Glass = PfdColors(
+        id = "g1000", name = "Glass",
         target = Color(0xFF35DCFF), selected = Color(0xFFFF4DF5), text = Color(0xFFD5E0EA), value = Color(0xFFC4F3FF),
         advisory = Color(0xFFFFC24A), warning = Color(0xFFFF4B3E), special = Color(0xFFFF8A3C),
         boresight = Color(0xFFFFC24A), horizon = Color(0x8C35DCFF),
         panel = Color(0xE6070C13), tape = Color(0x8C1F2D3E), border = Color(0xFF2F6680),
     )
-    val Glass = PfdColors(
-        id = "glass", name = "Glass cockpit",
-        target = Color(0xFF00E5FF), selected = Color(0xFFFF3CFF), text = Color.White, value = Color(0xFF3DFF6E),
-        advisory = Color(0xFFFFE81A), warning = Color(0xFFFF3B30), special = Color(0xFFFFB300),
-        boresight = Color(0xFFFFE81A), horizon = Color.White.copy(alpha = 0.55f),
-        panel = Color(0xD9000000), tape = Color(0x8C303030), border = Color(0xFF9A9A9A),
+    /**
+     * Blue-grays with cyan and red accents: the Constitution-III colours from LCARS Launcher. Contacts are its cyan, the
+     * selected one white, and its red marks the boresight and warnings. Replaces "Glass cockpit", whose saved id it takes.
+     */
+    val Space = PfdColors(
+        id = "space", name = "Space",
+        target = Color(0xFF6EC6E0), selected = Color.White, text = Color(0xFFC3C9DD), value = Color(0xFFD5DAE8),
+        advisory = Color(0xFFE7A34A), warning = Color(0xFFE7432A), special = Color(0xFFFF8A3C),
+        boresight = Color(0xFFE7432A), horizon = Color(0x999FA5BD),
+        panel = Color(0xE60B0D14), tape = Color(0x8C2A2F40), border = Color(0xFF7A82A0),
     )
     val Night = PfdColors(
         id = "night", name = "Night (red)",
@@ -122,11 +126,12 @@ object PfdPalettes {
         panel = Color(0xF0000000), tape = Color(0xCC000000), border = Color.White,
     )
 
-    val all = listOf(Console, Glass, Night, Phosphor, Amber, HighContrast)
-    fun byId(id: String) = all.firstOrNull { it.id == id } ?: Console
+    val all = listOf(Glass, Space, Night, Phosphor, Amber, HighContrast)
+    /** "glass" was Glass cockpit, which Space replaced. */
+    fun byId(id: String) = if (id == "glass") Space else all.firstOrNull { it.id == id } ?: Glass
 }
 
-val LocalPfd = staticCompositionLocalOf { PfdPalettes.Console }
+val LocalPfd = staticCompositionLocalOf { PfdPalettes.Glass }
 
 /** Display layouts. The colour scheme (PfdPalettes) applies to all of them. */
 enum class Skin(val id: String, val title: String, val blurb: String) {
@@ -155,7 +160,7 @@ fun condensedText(size: Int, color: Color, strong: Boolean = false) =
 fun pfdText(size: Int, color: Color, bold: Boolean = true) = if (bold) monoText(size, color) else condensedText(size, color)
 
 @Composable
-fun SkyTagTheme(colors: PfdColors = PfdPalettes.Console, content: @Composable () -> Unit) {
+fun SkyTagTheme(colors: PfdColors = PfdPalettes.Glass, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPfd provides colors) {
         MaterialTheme(
             colorScheme = darkColorScheme(
