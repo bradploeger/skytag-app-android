@@ -70,11 +70,15 @@ is on silent. Several arrivals at once make one alert, at least 5 seconds apart.
 The main screen has only CONTACTS, WEATHER and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
 Setup.
 
-**Above the clouds** (SETUP → TRAFFIC → Gray out traffic above clouds, on by default, `geo/Clouds.kt`): aircraft that are probably hidden
-above an overcast turn gray and say ABOVE CLOUDS, going by airport weather reports (METARs). It uses the airport nearest the spot where
-your line of sight goes through the clouds, which for an aircraft low in the sky can be many miles away. Broken clouds, and an overcast above
-20,000 ft (usually thin), don't gray anything out; the details card says they may hide it. Reports older than 65 minutes or from more than 25 nm away
-are ignored, by every check that uses them. The forecaster downloads every report from the National Weather Service at once and answers `/v2/clouds/{lat}/{lon}/{nm}`,
+**Above the clouds** (SETUP → TRAFFIC → Gray out traffic above clouds, on by default, `geo/Clouds.kt`, `geo/Ceiling.kt`): aircraft that are
+probably hidden by cloud turn gray and say ABOVE CLOUDS, going by airport weather reports (METARs). The sky is treated as a volume of cloud: each
+reported layer is a band about 2,000 ft deep filling the share of the sky its cover says (FEW about 2 eighths, SCT 3 to 4, BKN 6, OVC nearly all;
+overcast above 20,000 ft counts for 70% because it's usually thin). The airports are joined into triangles, and the cloud anywhere inside one is a mix
+of its three corners, so the deck changes smoothly between airports instead of jumping to whichever is nearest. Outside the triangles (or where
+airports are over 50 nm apart) the nearest airport within 25 nm stands in. The line of sight to each aircraft is followed through that volume, and the
+chance it gets through every bit of cloud is multiplied up: a shallow look crosses a layer sideways for miles and meets cloud after cloud, a look
+straight up only once. Under a 10% chance of a clear view the aircraft is grayed out; under 35%, the details card says clouds may hide it at times.
+Reports older than 65 minutes are ignored, by every check that uses them. The forecaster downloads every report from the National Weather Service at once and answers `/v2/clouds/{lat}/{lon}/{nm}`,
 so the phone contacts nobody new. Without that endpoint the app works as before.
 
 **IMC reduction** (switch at the top of WEATHER, `geo/Haze.kt`): when the airport nearest your grid cell reports
