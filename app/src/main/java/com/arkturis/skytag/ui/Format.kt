@@ -36,11 +36,17 @@ object Fmt {
         val nm = m / NM_TO_M
         return if (nm < 10) String.format(Locale.US, "%.1f nm", nm) else "${nm.roundToInt()} nm"
     }
-    /** "Probably above the clouds. KLGA: overcast at 2,500 ft, 12 min ago" */
+    /** "Probably above the clouds. KLGA: overcast at 2,500 ft, 12 min ago", or from the satellite, "... GOES-East: broken clouds from 5,000 ft MSL, 3 min ago" */
     fun clouds(k: CloudCheck, nowMs: Long): String {
-        val cover = if (k.layer.cover == CloudLayer.Cover.OVC) "overcast" else "broken clouds"
+        val cover = when (k.layer.cover) {
+            CloudLayer.Cover.FEW -> "a few clouds"
+            CloudLayer.Cover.SCT -> "scattered clouds"
+            CloudLayer.Cover.BKN -> "broken clouds"
+            CloudLayer.Cover.OVC -> "overcast"
+        }
         val ago = ((nowMs - k.reportMs) / 60_000).coerceAtLeast(0)
-        return (if (k.hidden) "Probably above the clouds. " else "Clouds may hide it at times. ") + "${k.station}: $cover at ${alt(k.layer.baseFt)}, $ago min ago"
+        val where = if (k.satellite) "from ${alt(k.layer.baseFt)} MSL" else "at ${alt(k.layer.baseFt)}"
+        return (if (k.hidden) "Probably above the clouds. " else "Clouds may hide it at times. ") + "${k.station}: $cover $where, $ago min ago"
     }
     private fun miles(sm: Double) = String.format(Locale.US, "%.2f", sm).trimEnd('0').trimEnd('.')
     /** "2.5 mi", or "10+ mi", the most airports report. */
@@ -66,7 +72,7 @@ object Fmt {
     /** "VISIBILITY 2.5 MI AT KLGA – 6 AIRCRAFT HIDDEN" */
     fun visibility(v: PoorVisibility, hidden: Int): String {
         val mi = if (v.visSm < 0.25) "UNDER ¼" else miles(v.visSm)
-        return "VISIBILITY $mi MI AT ${v.station} – $hidden AIRCRAFT HIDDEN"
+        return "VISIBILITY $mi MI AT ${v.station}" + if (hidden > 0) " – $hidden AIRCRAFT HIDDEN" else ""
     }
     /** Azimuth tape label: compass letters at the cardinal and intercardinal points, else three digits. */
     fun azLabel(deg: Int): String {

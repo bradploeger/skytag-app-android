@@ -19,6 +19,7 @@ import com.arkturis.skytag.geo.CloudReport
 import com.arkturis.skytag.geo.FT_TO_M
 import com.arkturis.skytag.geo.Haze
 import com.arkturis.skytag.geo.PoorVisibility
+import com.arkturis.skytag.geo.SatCloud
 import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.view3d.AirspaceBridge
 import com.arkturis.skytag.privacy.CoarseLocation
@@ -46,6 +47,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Airport cloud and visibility reports nearby. Empty when both checks are off, or until there are some. */
     var clouds by mutableStateOf<List<CloudReport>>(emptyList())
+        private set
+    /** Live satellite cloud cover around here, or null when there's none (or the check is off). */
+    var sat by mutableStateOf<SatCloud?>(null)
         private set
     var lastUpdateMs by mutableLongStateOf(0L)
         private set
@@ -133,10 +137,17 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Poor visibility around the user, or null when it's good or unknown, the check is off, or they're up above it. */
+    /**
+     * IMC reduction: leave out aircraft lost in haze, and ask for less traffic, when a nearby airport reports poor visibility.
+     * Deliberately not a saved setting: it's on again at every launch, so turning it off one day can't carry over, and
+     * nothing it does ever changes the range in Setup.
+     */
+    var imcReduction by mutableStateOf(true)
+
+    /** Poor visibility around the user, or null when it's good or unknown, IMC reduction is off, or they're up above it. */
     fun poorVisibility(nowMs: Long): PoorVisibility? {
         val u = user ?: return null
-        if (!current.hazeCheck || clouds.isEmpty()) return null
+        if (!imcReduction || clouds.isEmpty()) return null
         val v = Haze.near(CoarseLocation.of(u.lat, u.lon), clouds, nowMs) ?: return null
         return v.takeUnless { u.hasAltitude && Haze.isAbove(it, (u.heightM - u.geoidSepM) / FT_TO_M) }
     }
@@ -144,7 +155,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     /** The airport whose visibility the haze check goes by, or null if there's none or the check is off. */
     fun hazeStation(nowMs: Long): String? {
         val u = user ?: return null
-        return if (current.hazeCheck) Haze.station(CoarseLocation.of(u.lat, u.lon), clouds, nowMs)?.station else null
+        return if (imcReduction) Haze.station(CoarseLocation.of(u.lat, u.lon), clouds, nowMs)?.station else null
     }
 
     fun onLocation(p: UserPosition) {
@@ -157,13 +168,15 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         cloudJob = viewModelScope.launch {
             while (isActive) {
                 val cell = user?.let { CoarseLocation.of(it.lat, it.lon) }
-                if (!settingsLoaded || !(current.cloudCheck || current.hazeCheck)) {
-                    clouds = emptyList(); cloudCell = null
+                if (!settingsLoaded || !(current.cloudCheck || imcReduction)) {
+                    clouds = emptyList(); sat = null; cloudCell = null
                 } else if (cell != null && (cell != cloudCell || SystemClock.elapsedRealtime() >= cloudsDueMs)) {
                     cloudCell = cell
                     cloudsDueMs = SystemClock.elapsedRealtime() + CLOUDS_MS
                     try {
-                        clouds = client.fetchClouds(cell)
+                        val got = client.fetchClouds(cell)
+                        clouds = got.reports
+                        sat = got.sat
                     } catch (e: CancellationException) {
                         cloudCell = null
                         throw e
@@ -234,6 +247,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     fun forgetLocation() {
         user = null
         clouds = emptyList()
+        sat = null
         cloudCell = null
     }
 

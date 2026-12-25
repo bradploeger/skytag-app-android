@@ -70,15 +70,24 @@ is on silent. Several arrivals at once make one alert, at least 5 seconds apart.
 The main screen has only CONTACTS, WEATHER and SETUP (plus CAMERA while the camera is off); range and ground traffic are set in
 Setup.
 
-**Above the clouds** (SETUP → TRAFFIC → Gray out traffic above clouds, on by default, `geo/Clouds.kt`): aircraft that are probably hidden
-above an overcast turn gray and say ABOVE CLOUDS, going by airport weather reports (METARs). It uses the airport nearest the spot where
-your line of sight goes through the clouds, which for an aircraft low in the sky can be many miles away. Broken clouds, and an overcast above
-20,000 ft (usually thin), don't gray anything out; the details card says they may hide it. Reports older than 100 minutes or from more than 25 nm away
-are ignored. The forecaster downloads every report from the National Weather Service at once and answers `/v2/clouds/{lat}/{lon}/{nm}`,
+**Above the clouds** (SETUP → TRAFFIC → Gray out traffic above clouds, on by default, `geo/Clouds.kt`, `geo/Ceiling.kt`): aircraft that are
+probably hidden by cloud turn gray and say ABOVE CLOUDS, going by airport weather reports (METARs). The sky is treated as a volume of cloud: each
+reported layer is a band about 2,000 ft deep filling the share of the sky its cover says (FEW about 2 eighths, SCT 3 to 4, BKN 6, OVC nearly all;
+overcast above 20,000 ft counts for 70% because it's usually thin). The airports are joined into triangles, and the cloud anywhere inside one is a mix
+of its three corners, so the deck changes smoothly between airports instead of jumping to whichever is nearest. Outside the triangles (or where
+airports are over 50 nm apart) the nearest airport within 25 nm stands in. The line of sight to each aircraft is followed through that volume, and the
+chance it gets through every bit of cloud is multiplied up: a shallow look crosses a layer sideways for miles and meets cloud after cloud, a look
+straight up only once. Under a 10% chance of a clear view the aircraft is grayed out; under 35%, the details card says clouds may hide it at times.
+Where the forecaster has a live scan from the **GOES-East satellite** (NOAA's Cloud Cover Layers, every 5 minutes, day and night, `geo/SatCloud.kt`),
+its cover in five height bands above sea level (0, 5,000, 10,000, 18,000 and 24,000 ft up) is the cloud instead, so the check follows the sky as it is
+now rather than as an airport saw it up to an hour ago. The satellite sees tops, not bases, so where nearby airports put the lowest base partway up
+a band, the cloud starts there. Where it has no reading, or the scan is over 20 minutes old, airport reports alone build the volume.
+Reports older than 65 minutes are ignored, by every check that uses them. The forecaster downloads every report from the National Weather Service at once and answers `/v2/clouds/{lat}/{lon}/{nm}`,
 so the phone contacts nobody new. Without that endpoint the app works as before.
 
-**Lost in haze** (SETUP → TRAFFIC → Hide traffic lost in haze, on by default, `geo/Haze.kt`): when the airport nearest your grid cell reports
-visibility under 10 miles, aircraft you probably can't see through it are left out, and a note at the top says how many. Most
+**IMC reduction** (switch at the top of WEATHER, `geo/Haze.kt`): when the airport nearest your grid cell reports
+visibility under 10 miles, aircraft you probably can't see through it are left out, and a note at the top says so and how many. It isn't a saved
+setting: it's on again every time the app opens, and it never changes Range in Setup. Most
 murk is in the lowest few thousand feet (5,000 ft is assumed), so what counts is how much of your line of sight is in it: in 3-mile visibility a low
 aircraft 10 nm away is hidden, and a jet at 35,000 ft at the same distance isn't. The selected aircraft and emergencies aren't hidden. Under about 5 miles,
 the app also asks the server for a smaller area, and nothing beyond it shows.
@@ -148,12 +157,12 @@ anywhere in the system.
 - Precise location stays in memory and is only used for on-screen geometry. It's dropped when the app
   goes to the background.
 - Apart from the 3D view's maps (below), the app makes two network requests, both to the forecaster and both with only the grid cell:
-  traffic (`/v2/point/40.6/-73.8/45`) and, every 5 minutes, cloud reports (`/v2/clouds/40.6/-73.8/70`). `CoarseCell` is the only
+  traffic (`/v2/point/40.6/-73.8/45`) and, every 5 minutes, cloud reports and satellite cloud cover (`/v2/clouds/40.6/-73.8/70`). `CoarseCell` is the only
   type the network code accepts, and it can only format one decimal place (tested against 200,000
   random positions).
 - The radius is 45 nm (largest range 40 nm + worst-case 4.3 nm cell offset) for everyone, whatever range they choose. The one exception: when the
   airport nearest the grid cell reports poor visibility, the camera view asks for less, in 5 nm steps. That depends on
-  the public weather, on the grid cell, and on whether the haze check is on, the 3D view is open or the phone is high above the haze. It never carries a finer location.
+  the public weather, on the grid cell, and on whether IMC reduction is on, the 3D view is open or the phone is high above the haze. It never carries a finer location.
 - `X-SkyTag-Auth: v1.<8-digit TOTP>` (RFC 6238, 30 s) proves a request comes from SkyTag, so only the app
   steers where the forecaster spends its adsb.lol queries. Every copy shares the secret, so the code is
   the same for all users at any moment and identifies no one. The secret is supplied at build time

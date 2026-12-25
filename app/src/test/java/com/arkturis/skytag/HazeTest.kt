@@ -47,6 +47,10 @@ class HazeTest {
         assertEquals("FAR", Haze.near(cell, listOf(report("FAR", 41.0, 1.0), report("NEAR", 40.8, null)), now)!!.station)
         assertEquals("FAR", Haze.near(cell, listOf(report("FAR", 41.0, 1.0), report("NEAR", 40.8, 10.0, ageMin = 200)), now)!!.station)
         assertNull(Haze.near(cell, listOf(report("TOOFAR", 42.0, 1.0)), now))
+        // An hour-old fog report still counts; one over 65 minutes old doesn't, so it can't cut the range on a clear day.
+        assertEquals(PoorVisibility(0.5, "NEAR", 20), Haze.near(cell, listOf(report("NEAR", 40.8, 0.5, ageMin = 64)), now))
+        assertNull(Haze.near(cell, listOf(report("NEAR", 40.8, 0.5, ageMin = 66)), now))
+        assertNull(Haze.station(cell, listOf(report("NEAR", 40.8, 0.5, ageMin = 66)), now))
         assertNull(Haze.near(cell, emptyList(), now))
     }
 
@@ -65,5 +69,7 @@ class HazeTest {
         assertEquals("VISIBILITY 2.5 MI AT KLGA – 6 AIRCRAFT HIDDEN", Fmt.visibility(vis(2.5), 6))
         assertEquals("VISIBILITY 3 MI AT KLGA – 1 AIRCRAFT HIDDEN", Fmt.visibility(vis(3.0), 1))
         assertTrue(Fmt.visibility(vis(0.0), 1).startsWith("VISIBILITY UNDER ¼ MI"))
+        // Shown even before anything is hidden, while the request area is cut.
+        assertEquals("VISIBILITY 4 MI AT KLGA", Fmt.visibility(vis(4.0), 0))
     }
 }

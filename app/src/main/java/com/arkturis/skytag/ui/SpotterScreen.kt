@@ -257,7 +257,8 @@ fun SpotterScreen(
         if (showWeather) {
             WeatherSheet(
                 vm.user?.let { GeoPoint(it.lat, it.lon, it.heightM) }, vm.clouds, nowMs, frame, frameTick,
-                checksOn = vm.settings.cloudCheck || vm.settings.hazeCheck, hazeStation = vm.hazeStation(nowMs),
+                checksOn = vm.settings.cloudCheck || vm.imcReduction, hazeStation = vm.hazeStation(nowMs),
+                imcReduction = vm.imcReduction, onImcReduction = { vm.imcReduction = it },
                 onDismiss = { showWeather = false },
             )
         }
@@ -381,7 +382,8 @@ private fun Advisories(
     val c = LocalPfd.current
     val u = vm.user
     val murk = vm.poorVisibility(nowMs)
-    val visibility = if (murk != null && frame.hazed > 0) Fmt.visibility(murk, frame.hazed) else null
+    // Shown whenever IMC reduction is cutting anything, even before it hides an aircraft, so the shorter reach is never a mystery.
+    val visibility = murk?.let { Fmt.visibility(it, frame.hazed) }
     val msgs = buildList {
         if (!orientation.available) add("NO ORIENTATION SENSOR – LABELS CAN'T BE AIMED" to c.warning)
         if (orientation.needsCalibration()) add(COMPASS_MSG to c.advisory)
