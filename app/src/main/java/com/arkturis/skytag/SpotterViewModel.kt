@@ -19,6 +19,7 @@ import com.arkturis.skytag.geo.CloudReport
 import com.arkturis.skytag.geo.FT_TO_M
 import com.arkturis.skytag.geo.Haze
 import com.arkturis.skytag.geo.PoorVisibility
+import com.arkturis.skytag.geo.SatCloud
 import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.privacy.CoarseLocation
 import com.arkturis.skytag.sensors.UserPosition
@@ -45,6 +46,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Airport cloud and visibility reports nearby. Empty when both checks are off, or until there are some. */
     var clouds by mutableStateOf<List<CloudReport>>(emptyList())
+        private set
+    /** Live satellite cloud cover around here, or null when there's none (or the check is off). */
+    var sat by mutableStateOf<SatCloud?>(null)
         private set
     var lastUpdateMs by mutableLongStateOf(0L)
         private set
@@ -161,12 +165,14 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive) {
                 val cell = user?.let { CoarseLocation.of(it.lat, it.lon) }
                 if (!settingsLoaded || !(current.cloudCheck || imcReduction)) {
-                    clouds = emptyList(); cloudCell = null
+                    clouds = emptyList(); sat = null; cloudCell = null
                 } else if (cell != null && (cell != cloudCell || SystemClock.elapsedRealtime() >= cloudsDueMs)) {
                     cloudCell = cell
                     cloudsDueMs = SystemClock.elapsedRealtime() + CLOUDS_MS
                     try {
-                        clouds = client.fetchClouds(cell)
+                        val got = client.fetchClouds(cell)
+                        clouds = got.reports
+                        sat = got.sat
                     } catch (e: CancellationException) {
                         cloudCell = null
                         throw e
@@ -237,6 +243,7 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
     fun forgetLocation() {
         user = null
         clouds = emptyList()
+        sat = null
         cloudCell = null
     }
 

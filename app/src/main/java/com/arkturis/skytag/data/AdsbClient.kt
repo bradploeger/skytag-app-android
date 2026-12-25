@@ -3,6 +3,7 @@ package com.arkturis.skytag.data
 import com.arkturis.skytag.geo.CloudLayer
 import com.arkturis.skytag.geo.CloudReport
 import com.arkturis.skytag.geo.Clouds
+import com.arkturis.skytag.geo.SatCloud
 import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.privacy.CoarseLocation
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +48,15 @@ class AdsbClient(
         Feed(parse(body, System.currentTimeMillis() - ageMs), body)
     }
 
-    /** Airport cloud reports around the same grid cell, from the same server, which gets them from the National Weather Service in bulk. */
-    suspend fun fetchClouds(cell: CoarseCell): List<CloudReport> =
-        get("$baseUrl/v2/clouds/${cell.latText}/${cell.lonText}/$CLOUDS_RADIUS_NM", signed = false) { body, _ -> parseClouds(body) }
+    /** Airport reports and the satellite's live cloud cover. [sat] is null when the server has no recent scan. */
+    class CloudData(val reports: List<CloudReport>, val sat: SatCloud?)
+
+    /**
+     * Airport cloud reports around the same grid cell, and live satellite cloud cover, from the same server, which gets them from
+     * the National Weather Service and NOAA in bulk.
+     */
+    suspend fun fetchClouds(cell: CoarseCell): CloudData =
+        get("$baseUrl/v2/clouds/${cell.latText}/${cell.lonText}/$CLOUDS_RADIUS_NM", signed = false) { body, _ -> CloudData(parseClouds(body), parseSat(body)) }
 
     private suspend fun <T> get(address: String, signed: Boolean, read: (body: String, ageMs: Long) -> T): T = withContext(Dispatchers.IO) {
         val conn = URI(address).toURL().openConnection() as HttpURLConnection
@@ -96,6 +103,17 @@ class AdsbClient(
 
         /** Far enough to have a report for any aircraft in range. */
         val CLOUDS_RADIUS_NM: Int = ceil(MAX_RANGE_NM + CoarseLocation.MAX_OFFSET_NM + Clouds.MAX_STATION_NM).toInt()
+
+        /** The "sat" part of a clouds answer, or null if it's missing or doesn't make sense. */
+        fun parseSat(body: String): SatCloud? = runCatching {
+            val s = JSONObject(body).optJSONObject("sat") ?: return null
+            val bands = s.getJSONArray("bands_ft").let { a -> IntArray(a.length()) { a.getInt(it) } }
+            SatCloud(
+                timeMs = s.getLong("t") * 1000, north = s.getDouble("north"), west = s.getDouble("west"), step = s.getDouble("step"),
+                nx = s.getInt("nx"), ny = s.getInt("ny"), bandsFt = bands,
+                cover = java.util.Base64.getDecoder().decode(s.getString("cover")),
+            )
+        }.getOrNull()
 
         fun parseClouds(body: String): List<CloudReport> {
             val arr = JSONObject(body).optJSONArray("stations") ?: return emptyList()

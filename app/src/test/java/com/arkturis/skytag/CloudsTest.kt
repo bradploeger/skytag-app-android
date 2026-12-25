@@ -9,6 +9,7 @@ import com.arkturis.skytag.geo.CloudReport
 import com.arkturis.skytag.geo.Clouds
 import com.arkturis.skytag.geo.FT_TO_M
 import com.arkturis.skytag.geo.GeoPoint
+import com.arkturis.skytag.geo.SatCloud
 import com.arkturis.skytag.ui.Fmt
 import org.junit.Assert.*
 import org.junit.Test
@@ -139,8 +140,70 @@ class CloudsTest {
         assertTrue(wide.sharesAt(40.3, -73.45).isEmpty())
     }
 
+    // Satellite cover over the user's area: 15 x 15 cells of 0.1 degrees, five bands, every cell set by [pct] (band -> percent or 255).
+    private fun sat(ageMin: Int = 3, pct: (Int) -> Int) = SatCloud(
+        now - ageMin * 60_000L, 41.5, -74.5, 0.1, 15, 15, intArrayOf(0, 5000, 10000, 18000, 24000),
+        ByteArray(5 * 15 * 15) { pct(it / (15 * 15)).toByte() },
+    )
+    private fun checkSat(ac: GeoPoint, s: SatCloud?, vararg r: CloudReport) = Clouds.check(me, ac, geoid, r.toList(), now, s)
+
+    @Test fun `live satellite cover is the cloud, and says it was the satellite`() {
+        val deck = sat { if (it == 1) 100 else 0 }          // overcast between 5,000 and 10,000 ft above sea level
+        val k = checkSat(at(40.9, -73.9, 34000.0), deck)!!
+        assertTrue(k.hidden)
+        assertTrue(k.satellite)
+        assertEquals(CloudLayer(OVC, 5000), k.layer)
+        assertEquals("GOES-East", k.station)
+        assertNull(checkSat(at(40.9, -73.9, 4000.0), deck))
+        // Straight up, scattered from the satellite doesn't count and broken may hide it, as with airport reports.
+        assertNull(checkSat(at(40.781, -73.97, 34000.0), sat { if (it == 1) 44 else 0 }))
+        assertFalse(checkSat(at(40.781, -73.97, 34000.0), sat { if (it == 1) 75 else 0 })!!.hidden)
+    }
+
+    @Test fun `the satellite now beats an airport report from an hour ago, and airports fill in where it can't see`() {
+        val ac = at(40.9, -73.9, 34000.0)
+        // KLGA said overcast 50 minutes ago; the satellite sees clear sky now.
+        val oldOvercast = report("KLGA", 40.78, -73.88, CloudLayer(OVC, 2500), ageMin = 50)
+        assertNull(checkSat(ac, sat { 0 }, oldOvercast))
+        // No reading from the satellite there: the airport report is used.
+        assertEquals("KLGA", checkSat(ac, sat { SatCloud.NONE }, oldOvercast)!!.station)
+        // A scan over 20 minutes old isn't live: the airport report is used.
+        assertEquals("KLGA", checkSat(ac, sat(ageMin = 25) { 0 }, oldOvercast)!!.station)
+        // With neither, nothing is known.
+        assertNull(checkSat(ac, null))
+    }
+
+    @Test fun `airport bases say where in the satellite's band the cloud starts`() {
+        val low = sat { if (it == 0) 100 else 0 }          // overcast somewhere between the ground and 5,000 ft
+        val under = at(40.9, -73.9, 2800.0)
+        // Taken alone, the band starts at the ground, so even a low aircraft is in cloud.
+        assertTrue(checkSat(under, low)!!.hidden)
+        // KLGA puts the base at 3,000 ft: an aircraft at 2,800 ft is below it.
+        assertNull(checkSat(under, low, report("KLGA", 40.78, -73.88, CloudLayer(OVC, 3000))))
+        val above = checkSat(at(40.9, -73.9, 34000.0), low, report("KLGA", 40.78, -73.88, CloudLayer(OVC, 3000)))!!
+        assertTrue(above.hidden)
+        assertEquals(3000, above.layer.baseFt)      // 20 ft field elevation + 3,000 ft, rounded
+    }
+
+    @Test fun `reads the satellite part of the answer`() {
+        val bytes = ByteArray(5 * 2 * 3) { (it * 3).toByte() }.also { it[0] = SatCloud.NONE.toByte() }
+        val b64 = java.util.Base64.getEncoder().encodeToString(bytes)
+        val s = AdsbClient.parseSat("""{"stations":[],"sat":{"t":1800000000,"north":41.0,"west":-74.0,"step":0.1,"nx":3,"ny":2,"bands_ft":[0,5000,10000,18000,24000],"cover":"$b64"}}""")!!
+        assertEquals(1_800_000_000_000L, s.timeMs)
+        assertNull(s.at(40.95, -73.95, 0))                     // 255: no reading
+        assertEquals(0.03, s.at(40.95, -73.85, 0)!!, 1e-9)     // row 0, column 1
+        assertEquals(0.09, s.at(40.85, -73.95, 0)!!, 1e-9)     // row 1, column 0
+        assertEquals(0.18, s.at(40.95, -73.95, 1)!!, 1e-9)     // band 1 starts after 6 cells
+        assertNull(s.at(41.05, -73.95, 0))                     // north of the grid
+        assertEquals(1, s.band(7000.0)); assertEquals(4, s.band(40000.0)); assertEquals(-1, s.band(-100.0))
+        assertNull(AdsbClient.parseSat("""{"stations":[]}"""))
+        assertNull(AdsbClient.parseSat("""{"sat":{"t":1,"north":41,"west":-74,"step":0.1,"nx":3,"ny":2,"bands_ft":[0],"cover":"AAAA"}}"""))
+    }
+
     @Test fun `says it in words`() {
         assertEquals("Probably above the clouds. KLGA: overcast at 2,500 ft, 12 min ago", Fmt.clouds(CloudCheck(true, CloudLayer(OVC, 2500), "KLGA", now - 12 * 60_000), now))
         assertTrue(Fmt.clouds(CloudCheck(false, CloudLayer(BKN, 4000), "KLGA", now), now).startsWith("Clouds may hide it at times. KLGA: broken clouds at 4,000 ft"))
+        assertEquals("Clouds may hide it at times. KLGA: scattered clouds at 4,000 ft, 0 min ago", Fmt.clouds(CloudCheck(false, CloudLayer(SCT, 4000), "KLGA", now), now))
+        assertEquals("Probably above the clouds. GOES-East: overcast from 5,000 ft MSL, 3 min ago", Fmt.clouds(CloudCheck(true, CloudLayer(OVC, 5000), "GOES-East", now - 3 * 60_000, satellite = true), now))
     }
 }

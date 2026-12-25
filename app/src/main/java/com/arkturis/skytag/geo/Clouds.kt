@@ -21,12 +21,17 @@ class CloudReport(
 
 /**
  * What the clouds do to the view of one aircraft. [hidden]: the line of sight probably goes into cloud, so it's probably out of
- * sight. Otherwise it may come and go. [layer] is the layer that blocks most of the view, as [station] reported it.
+ * sight. Otherwise it may come and go. [layer] is the layer that blocks most of the view, as [station] reported it at [reportMs].
+ * [satellite]: it was seen by the satellite instead, and [layer]'s base is then feet above sea level, not above an airport.
  */
-data class CloudCheck(val hidden: Boolean, val layer: CloudLayer, val station: String, val reportMs: Long)
+data class CloudCheck(val hidden: Boolean, val layer: CloudLayer, val station: String, val reportMs: Long, val satellite: Boolean = false)
 
 /**
- * Whether clouds are likely to be in the way of an aircraft, from airport reports, treating the sky as a volume of cloud.
+ * Whether clouds are likely to be in the way of an aircraft, treating the sky as a volume of cloud.
+ *
+ * Where the satellite has a live reading ([SatCloud]), its cover in each height band is the cloud there, now. It sees tops, not
+ * bases, so where airport reports put the lowest cloud base partway up a band, the cloud is taken to start there. Elsewhere,
+ * or when the scan is old, airport reports alone build the volume, as follows.
  *
  * Each reported layer is a band of cloud from its base up about [THICK_FT] (or to the next layer), filling the share of the
  * sky its cover says: FEW about 2 eighths, SCT 3 or 4, BKN 5 to 7, OVC all of it. Across the area the bands are mixed from
@@ -78,41 +83,77 @@ object Clouds {
         return null
     }
 
-    /** [user] and [aircraft] have ellipsoid heights; [geoidSepM] turns those into heights above sea level. Null: nothing much in the way, or no report nearby. */
-    fun check(user: GeoPoint, aircraft: GeoPoint, geoidSepM: Double, reports: List<CloudReport>, nowMs: Long): CloudCheck? {
+    /** The cover a share of the sky is reported as. */
+    fun coverFor(share: Double) = when {
+        share < 0.25 -> CloudLayer.Cover.FEW
+        share < 0.5 -> CloudLayer.Cover.SCT
+        share < 0.875 -> CloudLayer.Cover.BKN
+        else -> CloudLayer.Cover.OVC
+    }
+
+    /** Where the airports around a spot put the lowest cloud base, feet above sea level: if those holding at least half the weight report one. */
+    private fun lowestBase(shares: List<Ceiling.Share>): Double? {
+        var w = 0.0; var sum = 0.0
+        for (s in shares) {
+            val b = s.report.layers.minOfOrNull { it.baseFt } ?: continue
+            w += s.weight; sum += s.weight * (s.report.elevFt + b)
+        }
+        return if (w >= 0.5) sum / w else null
+    }
+
+    /** [user] and [aircraft] have ellipsoid heights; [geoidSepM] turns those into heights above sea level. Null: nothing much in the way, or nothing known. */
+    fun check(user: GeoPoint, aircraft: GeoPoint, geoidSepM: Double, reports: List<CloudReport>, nowMs: Long, sat: SatCloud? = null): CloudCheck? {
         val eyeFt = (user.hM - geoidSepM) / FT_TO_M
         val altFt = (aircraft.hM - geoidSepM) / FT_TO_M
         if (altFt <= eyeFt + MARGIN_FT) return null
-        val ceiling = ceilingFor(reports, nowMs) ?: return null
+        val live = sat?.takeIf { nowMs - it.timeMs in -60_000L..SatCloud.MAX_AGE_MS }
+        val ceiling = ceilingFor(reports, nowMs)
+        if (ceiling == null && live == null) return null
         val k = cos(Math.toRadians(user.lat))
         val stepNm = hypot(aircraft.lat - user.lat, (aircraft.lon - user.lon) * k) * 60 / STEPS
         val stepFt = (altFt - eyeFt) / STEPS
-        // How much each crossing counts: once for going through a layer's whole depth, once more per cloud spacing sideways.
-        val cross = stepFt / THICK_FT + stepNm / CELL_NM
         var logClear = 0.0
         var worst = 0.0
-        var worstAt: Pair<CloudLayer, CloudReport>? = null
+        var worstAt: CloudCheck? = null
         for (i in 0 until STEPS) {
             val f = (i + 0.5) / STEPS
             val msl = eyeFt + (altFt - eyeFt) * f
+            val lat = user.lat + (aircraft.lat - user.lat) * f
+            val lon = user.lon + (aircraft.lon - user.lon) * f
+            val shares = ceiling?.sharesAt(lat, lon) ?: emptyList()
             var cover = 0.0
-            var main: Pair<CloudLayer, CloudReport>? = null
-            var mainW = 0.0
-            for (s in ceiling.sharesAt(user.lat + (aircraft.lat - user.lat) * f, user.lon + (aircraft.lon - user.lon) * f)) {
-                val (c, layer) = at(s.report, msl) ?: continue
-                cover += s.weight * c
-                if (s.weight * c > mainW) { mainW = s.weight * c; main = layer to s.report }
+            var depthFt = THICK_FT.toDouble()
+            var what: CloudCheck? = null
+            val band = live?.band(msl) ?: -1
+            val seen = if (band >= 0) live!!.at(lat, lon, band) else null
+            if (seen != null) {
+                // The satellite's band, starting at the airports' lowest base where that's partway up it.
+                val bottom = maxOf(live!!.bottomFt(band), lowestBase(shares)?.takeIf { it < live.topFt(band) } ?: Double.NEGATIVE_INFINITY)
+                if (msl >= bottom && seen > 0) {
+                    cover = minOf(seen, 0.98)
+                    depthFt = live.topFt(band) - bottom
+                    val base = (Math.round(bottom / 100.0) * 100).toInt()
+                    what = CloudCheck(false, CloudLayer(coverFor(seen), base), "GOES-East", live.timeMs, satellite = true)
+                }
+            } else {
+                var mainW = 0.0
+                for (s in shares) {
+                    val (c, layer) = at(s.report, msl) ?: continue
+                    cover += s.weight * c
+                    if (s.weight * c > mainW) { mainW = s.weight * c; what = CloudCheck(false, layer, s.report.station, s.report.timeMs) }
+                }
             }
             if (cover <= 0.0) continue
-            val d = ln(1 - cover) * cross
+            // Once for going through a layer's whole depth, once more per cloud spacing sideways.
+            val d = ln(1 - cover) * (stepFt / depthFt + stepNm / CELL_NM)
             logClear += d
-            if (d < worst) { worst = d; worstAt = main }
+            if (d < worst) { worst = d; worstAt = what }
         }
         val clear = exp(logClear)
-        val (layer, r) = worstAt ?: return null
+        val w = worstAt ?: return null
         return when {
-            clear < HIDDEN_BELOW -> CloudCheck(true, layer, r.station, r.timeMs)
-            clear < MAY_HIDE_BELOW -> CloudCheck(false, layer, r.station, r.timeMs)
+            clear < HIDDEN_BELOW -> w.copy(hidden = true)
+            clear < MAY_HIDE_BELOW -> w
             else -> null
         }
     }

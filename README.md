@@ -78,6 +78,10 @@ of its three corners, so the deck changes smoothly between airports instead of j
 airports are over 50 nm apart) the nearest airport within 25 nm stands in. The line of sight to each aircraft is followed through that volume, and the
 chance it gets through every bit of cloud is multiplied up: a shallow look crosses a layer sideways for miles and meets cloud after cloud, a look
 straight up only once. Under a 10% chance of a clear view the aircraft is grayed out; under 35%, the details card says clouds may hide it at times.
+Where the forecaster has a live scan from the **GOES-East satellite** (NOAA's Cloud Cover Layers, every 5 minutes, day and night, `geo/SatCloud.kt`),
+its cover in five height bands above sea level (0, 5,000, 10,000, 18,000 and 24,000 ft up) is the cloud instead, so the check follows the sky as it is
+now rather than as an airport saw it up to an hour ago. The satellite sees tops, not bases, so where nearby airports put the lowest base partway up
+a band, the cloud starts there. Where it has no reading, or the scan is over 20 minutes old, airport reports alone build the volume.
 Reports older than 65 minutes are ignored, by every check that uses them. The forecaster downloads every report from the National Weather Service at once and answers `/v2/clouds/{lat}/{lon}/{nm}`,
 so the phone contacts nobody new. Without that endpoint the app works as before.
 
@@ -153,7 +157,7 @@ anywhere in the system.
 - Precise location stays in memory and is only used for on-screen geometry. It's dropped when the app
   goes to the background.
 - Apart from the 3D view's maps (below), the app makes two network requests, both to the forecaster and both with only the grid cell:
-  traffic (`/v2/point/40.6/-73.8/45`) and, every 5 minutes, cloud reports (`/v2/clouds/40.6/-73.8/70`). `CoarseCell` is the only
+  traffic (`/v2/point/40.6/-73.8/45`) and, every 5 minutes, cloud reports and satellite cloud cover (`/v2/clouds/40.6/-73.8/70`). `CoarseCell` is the only
   type the network code accepts, and it can only format one decimal place (tested against 200,000
   random positions).
 - The radius is 45 nm (largest range 40 nm + worst-case 4.3 nm cell offset) for everyone, whatever range they choose. The one exception: when the

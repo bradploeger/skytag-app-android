@@ -163,6 +163,7 @@ fun SkyOverlay(
         val rangeM = s.rangeNm * NM_TO_M
         val selected = vm.selectedHex
         val reports = if (s.cloudCheck) vm.clouds else emptyList()
+        val sat = if (s.cloudCheck) vm.sat else null
         val murk = vm.poorVisibility(now)
         var hazed = 0
         val listed = vm.traffic.asSequence()
@@ -176,7 +177,7 @@ fun SkyOverlay(
                     murk != null && Haze.hides(murk, enu) && ac.hex != selected && !isEmergency(ac) -> { hazed++; null }
                     else -> Projected(
                         ac, enu, projector.project(enu.rotatedBearing(toSensor)),
-                        if (ac.onGround || ac.displayAltFt == null) null else Clouds.check(me, at, u.geoidSepM, reports, now),
+                        if (ac.onGround || ac.displayAltFt == null) null else Clouds.check(me, at, u.geoidSepM, reports, now, sat),
                     )
                 }
             }
