@@ -45,6 +45,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arkturis.skytag.SpotterViewModel
 import com.arkturis.skytag.TrafficStatus
+import com.arkturis.skytag.data.RetryLaterException
 import com.arkturis.skytag.privacy.CoarseLocation
 import com.arkturis.skytag.geo.Projector
 import com.arkturis.skytag.sensors.OrientationTracker
@@ -52,6 +53,7 @@ import com.arkturis.skytag.view3d.AirspaceBridge
 import com.arkturis.skytag.view3d.AirspaceWeb
 import com.arkturis.skytag.view3d.Map3d
 import com.arkturis.skytag.view3d.View3d
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** What the page currently shows, so a selection that came from it isn't sent straight back. */
@@ -62,6 +64,9 @@ private class PageState { var hex: String? = null; var moving = false; var look 
  * It uses the same traffic as the camera view and shares its selected aircraft. The area shown is around that aircraft,
  * so the map servers are never asked for the user's own area.
  */
+/** How often the 3D clouds are refreshed: the satellites send a new picture every 5 minutes. */
+private const val CLOUD3D_MS = 5 * 60_000L
+
 @Composable
 fun Airspace3dScreen(vm: SpotterViewModel, orientation: OrientationTracker, cameraGranted: Boolean, lowPower: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -142,6 +147,25 @@ fun Airspace3dScreen(vm: SpotterViewModel, orientation: OrientationTracker, came
         if (ready && to != shownCell) { page.moving = true; page.look = true; shownCell = to; web?.run(AirspaceBridge.goTo(to)) }
     }
     LaunchedEffect(ready, areaCount, vm.feedBody) { if (ready) vm.feedBody?.let { web?.run(AirspaceBridge.setTraffic(it)) } }
+    // 3D clouds and rain for the area shown, every 5 minutes (the satellites' pace), and again when the area changes.
+    // The view works the same without them.
+    LaunchedEffect(ready, areaCount) {
+        val at = shownCell ?: return@LaunchedEffect
+        if (!ready || page.moving) return@LaunchedEffect
+        while (true) {
+            val wait = try {
+                web?.run(AirspaceBridge.setClouds(vm.cloud3d(at)))
+                CLOUD3D_MS
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RetryLaterException) {
+                (e.seconds * 1000).coerceIn(10_000L, CLOUD3D_MS)      // still building its first picture
+            } catch (_: Exception) {
+                60_000L                                               // keep what's shown; the page drops it once it's old
+            }
+            delay(wait)
+        }
+    }
     LaunchedEffect(ready, areaCount, vm.selectedHex) {
         if (!ready || page.moving || vm.selectedHex == page.hex) return@LaunchedEffect
         page.hex = vm.selectedHex

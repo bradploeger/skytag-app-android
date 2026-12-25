@@ -53,6 +53,10 @@ object AirspaceBridge {
 
     fun setTraffic(body: String) = "airspace.setTraffic(${JSONObject.quote(body)});"
 
+    /** The forecaster's 3D clouds and rain for the area ([com.arkturis.skytag.data.Cloud3d]), or none. Base64 has no characters to escape. */
+    fun setClouds(body: ByteArray?) =
+        if (body == null) "airspace.setClouds(null);" else "airspace.setClouds(\"${java.util.Base64.getEncoder().encodeToString(body)}\");"
+
     /** Selects an aircraft and aims the camera at it. [body] is the feed, to tell whether it lists the address with a "~". */
     fun select(hex: String?, body: String?, look: Boolean): String {
         val h = hex?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{1,8}")) } ?: return "airspace.select(null);"
@@ -86,7 +90,7 @@ object AirspaceBridge {
 
     /** The app picks the area: dragging moves the camera but never loads another place. */
     fun options(showGround: Boolean, map: Map3d, fps: Int) =
-        "airspace.set({recenterOnDrag:false,groundTraffic:$showGround,map:\"${map.id}\",maxFps:$fps});"
+        "airspace.set({recenterOnDrag:false,groundTraffic:$showGround,map:\"${map.id}\",maxFps:$fps,clouds:true});"
 
     /** File in assets/ for a request to [APP_HOST], or null if it isn't one of the page's files. */
     fun assetPath(urlPath: String?): String? {
