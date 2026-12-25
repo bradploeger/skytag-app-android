@@ -29,6 +29,10 @@ flight restrictions from our own server, or from GitHub if ours is down. Those s
 see which area you're viewing, under their own privacy policies. They aren't sent your location, exact or rough. (The
 aircraft you can pick are within about 50 nautical miles of you.) Map files are kept temporarily while the view is open and deleted when you leave it.
 
+While the 3D view is open, the app also asks our own service for 3D clouds and rain around that same area (rounded to 0.1°),
+every 5 minutes. Our service builds them from data it downloads for the whole country at once (NOAA's GOES weather satellites,
+the National Weather Service's radar and airport reports), so none of those learn which area you're viewing.
+
 **App code.** Each request carries a time-based code (TOTP) that proves it comes from SkyTag. The code
 changes every 30 seconds and is the same for every copy of the app at that moment, so it can't
 identify you or your phone. The service only checks it and never stores or logs it.

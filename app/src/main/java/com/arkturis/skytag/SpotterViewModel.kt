@@ -20,6 +20,7 @@ import com.arkturis.skytag.geo.FT_TO_M
 import com.arkturis.skytag.geo.Haze
 import com.arkturis.skytag.geo.PoorVisibility
 import com.arkturis.skytag.privacy.CoarseCell
+import com.arkturis.skytag.view3d.AirspaceBridge
 import com.arkturis.skytag.privacy.CoarseLocation
 import com.arkturis.skytag.sensors.UserPosition
 import kotlinx.coroutines.CancellationException
@@ -104,6 +105,9 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         // Fetch now: the text of the last answer wasn't kept.
         if (pollJob?.isActive == true) { stop(); start() }
     }
+
+    /** The 3D clouds and rain around the 3D view's area (never the user's own cell), or null outside the lower 48. */
+    suspend fun cloud3d(cell: CoarseCell): ByteArray? = client.fetchCloud3d(cell, AirspaceBridge.RADIUS_NM)
 
     fun close3d() {
         view3d = false

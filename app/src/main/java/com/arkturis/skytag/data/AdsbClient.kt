@@ -14,8 +14,9 @@ import java.net.URI
 import kotlin.math.ceil
 
 /**
- * The app's only network calls, both to the Arkturis aircraft position forecaster: "aircraft within R nm of this grid cell",
- * and every few minutes, "airport cloud reports near this grid cell" (without `path` or the X-SkyTag-Auth header).
+ * The app's only network calls, all to the Arkturis aircraft position forecaster: "aircraft within R nm of this grid cell",
+ * every few minutes "airport cloud reports near this grid cell" (without `path` or the X-SkyTag-Auth header), and while the
+ * 3D view is open, every 5 minutes "3D clouds and rain around the 3D view's grid cell" ([fetchCloud3d], also unsigned).
  *
  * What a request carries, and nothing else:
  *  - the cell centre, at 0.1-degree precision (it only accepts a [CoarseCell]);
@@ -51,6 +52,52 @@ class AdsbClient(
     suspend fun fetchClouds(cell: CoarseCell): List<CloudReport> =
         get("$baseUrl/v2/clouds/${cell.latText}/${cell.lonText}/$CLOUDS_RADIUS_NM", signed = false) { body, _ -> parseClouds(body) }
 
+    /**
+     * The forecaster's 3D clouds and rain (MSCLO) around a grid cell: its binary answer (see [Cloud3d]), or null outside the lower 48.
+     * Asked of the server's own name first, then its older one, which is kept once the first doesn't resolve.
+     * [RetryLaterException] while the server is still building its first picture.
+     */
+    suspend fun fetchCloud3d(cell: CoarseCell, radiusNm: Int): ByteArray? = withContext(Dispatchers.IO) {
+        for (i in cloudBase until cloudBases.size) {
+            try {
+                return@withContext getBytes("${cloudBases[i]}/v2/clouds/3d/${cell.latText}/${cell.lonText}/$radiusNm")
+            } catch (e: java.net.UnknownHostException) {
+                if (i == cloudBases.size - 1) throw e
+                cloudBase = i + 1
+            }
+        }
+        null
+    }
+
+    private val cloudBases = if (baseUrl == FORECASTER_BASE) listOf(CLOUD3D_BASE, FORECASTER_BASE) else listOf(baseUrl)
+    @Volatile private var cloudBase = 0
+
+    private fun getBytes(address: String): ByteArray? {
+        val conn = URI(address).toURL().openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 8_000
+            conn.readTimeout = 15_000
+            conn.useCaches = false
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            val code = conn.responseCode
+            if (code == 404) return null                        // outside the picture
+            if (code == 429 || code == 503) throw RetryLaterException(conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull() ?: 20L)
+            if (code != 200) throw IOException("Cloud service answered HTTP $code")
+            val body = conn.inputStream.use { input ->                     // Android undoes the gzip itself
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16_384)
+                while (out.size() <= Cloud3d.MAX_BYTES) { val k = input.read(buf); if (k < 0) break; out.write(buf, 0, k) }
+                out.toByteArray()
+            }
+            if (!Cloud3d.isValid(body)) throw IOException("Unexpected cloud answer")
+            return body
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private suspend fun <T> get(address: String, signed: Boolean, read: (body: String, ageMs: Long) -> T): T = withContext(Dispatchers.IO) {
         val conn = URI(address).toURL().openConnection() as HttpURLConnection
         try {
@@ -80,6 +127,8 @@ class AdsbClient(
 
     companion object {
         const val FORECASTER_BASE = "https://ads-b.arkturis.com"
+        /** The same server under the name for its clouds (Mesoscale Satellite Cloud Layer Observations), once that name is live. */
+        const val CLOUD3D_BASE = "https://msclo.arkturis.com"
         const val USER_AGENT = "SkyTag/1"
 
         /** Aircraft without a forecast are shown at their last real position for at most this long, s. */
