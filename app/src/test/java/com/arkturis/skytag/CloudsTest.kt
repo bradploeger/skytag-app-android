@@ -55,6 +55,11 @@ class CloudsTest {
         val ac = at(40.9, -73.9, 34000.0)
         assertNull(check(ac))
         assertNull(check(ac, report("OLD", 40.78, -73.88, CloudLayer(OVC, 2500), ageMin = 130)))
+        // The cutoff is 65 minutes.
+        assertTrue(check(ac, report("RECENT", 40.78, -73.88, CloudLayer(OVC, 2500), ageMin = 64))!!.hidden)
+        assertNull(check(ac, report("STALE", 40.78, -73.88, CloudLayer(OVC, 2500), ageMin = 66)))
+        // A stale report doesn't stand in for a fresh one that's farther away.
+        assertEquals("FRESH", check(ac, report("STALE", 40.78, -73.88, CloudLayer(OVC, 2500), ageMin = 66), report("FRESH", 40.9, -73.6, CloudLayer(OVC, 2500)))!!.station)
         assertNull(check(ac, report("FAR", 41.5, -73.88, CloudLayer(OVC, 2500))))
     }
 

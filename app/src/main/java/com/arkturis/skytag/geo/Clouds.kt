@@ -28,12 +28,13 @@ data class CloudCheck(val hidden: Boolean, val layer: CloudLayer, val station: S
  *
  * What matters is the cloud where the line of sight goes through it. That's close by for an aircraft high overhead, and
  * can be many miles away for one low in the sky, so the report used is the one from the airport nearest that spot.
- * It's an estimate: a report describes the sky over an airport, up to an hour or so ago.
+ * It's an estimate: a report describes the sky over an airport, up to 65 minutes ago.
  */
 object Clouds {
     /** Reports say little about the sky farther away than this. */
     const val MAX_STATION_NM = 25.0
-    const val MAX_AGE_MS = 100 * 60_000L
+    /** Reports older than this aren't used for anything: cloud decks, visibility or the Weather screen's IMC count. */
+    const val MAX_AGE_MS = 65 * 60_000L
     /** An overcast this far up is usually thin cirrus, which airliners and their trails show through. */
     const val THIN_ABOVE_FT = 20_000
     /** Bases are rounded and altimeters differ, so an aircraft has to be clearly above one. */

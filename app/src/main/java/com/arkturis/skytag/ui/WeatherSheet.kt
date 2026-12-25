@@ -65,17 +65,23 @@ private const val NEAREST = 8
 @Composable
 internal fun WeatherSheet(
     me: GeoPoint?, reports: List<CloudReport>, nowMs: Long, frame: OverlayFrame, frameTick: State<Long>,
-    checksOn: Boolean, hazeStation: String?, onDismiss: () -> Unit,
+    checksOn: Boolean, hazeStation: String?, imcReduction: Boolean, onImcReduction: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     val c = LocalPfd.current
     val sideways = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     PfdSheet("Weather", onDismiss, "The latest reports from airports around you.") {
+        SwitchRow(
+            "IMC reduction", imcReduction,
+            note = "When a nearby airport reports visibility under 10 miles, leaves out aircraft you probably can't see through it " +
+                "(the far, low ones first) and asks for less traffic. A note at the top says so. Emergencies still show. " +
+                "On again each time SkyTag opens, and it never changes your range in Setup.",
+        ) { onImcReduction(it) }
         val grayed = frame.items.mapNotNull { p -> p.clouds?.takeIf { it.hidden }?.station }.groupingBy { it }.eachCount()
         val list = if (me == null) emptyList() else stationsNear(me, reports, grayed, hazeStation)
         if (list.isEmpty()) {
             Text(
                 when {
-                    !checksOn -> "Weather reports are off. To get them, turn on Gray out traffic above clouds or Hide traffic lost in haze in Setup."
+                    !checksOn -> "Weather reports are off. To get them, turn on IMC reduction above, or Gray out traffic above clouds in Setup."
                     me == null -> "Waiting for your location."
                     else -> "No airport reports nearby yet."
                 },

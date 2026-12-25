@@ -259,11 +259,6 @@ fun SettingsSheet(
                 note = "Grays out aircraft that are probably hidden above an overcast, going by the latest reports from nearby " +
                     "airports. The sky where you are can differ.",
             ) { onChange(settings.copy(cloudCheck = it)) }
-            SwitchRow(
-                "Hide traffic lost in haze", settings.hazeCheck,
-                note = "When a nearby airport reports visibility under 10 miles, leaves out aircraft you probably can't see through it: the " +
-                    "far, low ones first. A note at the top says how many. Emergencies nearby still show.",
-            ) { onChange(settings.copy(hazeCheck = it)) }
             ValueRow("New contact alert", settings.contactAlert.name + if (settings.contactAlert == ContactAlert.OFF) "" else if (settings.alertLong) ", LONG" else ", SHORT")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ContactAlert.entries.filter { it != ContactAlert.VIBRATE || canVibrate }.forEach { a ->

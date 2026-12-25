@@ -66,7 +66,7 @@ object Fmt {
     /** "VISIBILITY 2.5 MI AT KLGA – 6 AIRCRAFT HIDDEN" */
     fun visibility(v: PoorVisibility, hidden: Int): String {
         val mi = if (v.visSm < 0.25) "UNDER ¼" else miles(v.visSm)
-        return "VISIBILITY $mi MI AT ${v.station} – $hidden AIRCRAFT HIDDEN"
+        return "VISIBILITY $mi MI AT ${v.station}" + if (hidden > 0) " – $hidden AIRCRAFT HIDDEN" else ""
     }
     /** Azimuth tape label: compass letters at the cardinal and intercardinal points, else three digits. */
     fun azLabel(deg: Int): String {
