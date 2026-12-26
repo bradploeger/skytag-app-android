@@ -47,6 +47,22 @@ internal fun stalkFraction(elevationDeg: Double): Float {
 /** Where a distance sits between you (0) and the rim (1). Bends outward so nearby traffic isn't bunched in the middle. */
 internal fun ringFraction(distM: Double, rangeM: Double): Double = (distM / rangeM).coerceIn(0.0, 1.0).pow(0.7)
 
+/** Compass points shown on the scope, every 45°. */
+private val CARDINALS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+/** How far either side of straight ahead the scope labels compass points. */
+internal const val CARDINAL_HALF_DEG = 60.0
+
+/**
+ * The compass points within [halfDeg] of where the phone points ([aimDeg], true degrees), as each name with
+ * its bearing relative to straight ahead (negative to the left).
+ */
+internal fun cardinalsInView(aimDeg: Double, halfDeg: Double = CARDINAL_HALF_DEG): List<Pair<String, Double>> =
+    CARDINALS.mapIndexedNotNull { i, name ->
+        val rel = wrap180(i * 45.0 - aimDeg)
+        if (kotlin.math.abs(rel) <= halfDeg) name to rel else null
+    }
+
 /** 1 as the sweep ring passes a bearing, fading to 0 by the time it comes round again. */
 internal fun sweepGlow(relDeg: Double, sweepDeg: Double): Float = (1 - (((sweepDeg - relDeg) % 180 + 180) % 180) / 180).toFloat()
 
@@ -112,6 +128,19 @@ fun RadarScope(frame: OverlayFrame, frameTick: State<Long>, selectedHex: String?
         // What the camera sees: a brighter stretch of the far rim.
         val halfFov = (frame.viewWidthPx / frame.pxPerDeg / 2).coerceIn(5f, 80f).toDouble()
         drawPath(level(1f, from = -halfFov, to = halfFov), line, style = Stroke(3.2f * density))
+
+        // Compass points on the far rim, only in the 120° ahead of you: a tick across the rim and the name above it,
+        // fading over the last 10° at each side. N, E, S and W are larger than the points between them.
+        for ((name, rel) in cardinalsInView(aim)) {
+            val fade = ((CARDINAL_HALF_DEG - kotlin.math.abs(rel)) / 10.0).coerceIn(0.0, 1.0).toFloat()
+            val major = name.length == 1
+            val rim = at(rel, 1.0, 0f)
+            drawLine(c.text.copy(alpha = 0.9f * fade), at(rel, 0.9, 0f), at(rel, 1.06, 0f), strokeWidth = (if (major) 1.6f else 1.1f) * density)
+            val t = tm.measure(name, monoText(if (major) 11 else 9, c.text.copy(alpha = fade), bold = major))
+            val x = (rim.x - t.size.width / 2).coerceIn(pad, size.width - pad - t.size.width)
+            val y = rim.y - 3 * density - t.size.height
+            drawText(t, topLeft = Offset(x, y), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f * fade), blurRadius = 3 * density))
+        }
 
         // The sweep ring, with a trail of fainter ones behind it. Its far side is dimmer than its near side.
         val sweep = (frameTick.value % (2 * SWEEP_PERIOD_MS)).toDouble() / SWEEP_PERIOD_MS * 180
