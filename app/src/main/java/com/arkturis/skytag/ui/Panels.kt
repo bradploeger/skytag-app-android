@@ -349,13 +349,6 @@ fun SettingsSheet(
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
-                "Each request also carries a code that proves it comes from SkyTag. It's a time-based code (TOTP) " +
-                    "that changes every 30 seconds and is the same for every copy of the app at that moment, so it " +
-                    "can't identify you or your phone. It only lets the forecaster spend its limited data budget on " +
-                    "areas SkyTag users are looking at.",
-                style = pfdText(12, c.text, bold = false),
-            )
-            Text(
                 "The app has no accounts, analytics, ads or crash reporting, and records nothing from the camera. " +
                     "The only thing it saves is these settings and your compass calibration, on this phone; they " +
                     "aren't sent anywhere or included in phone backups, and uninstalling the app deletes them.",

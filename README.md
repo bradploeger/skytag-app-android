@@ -163,10 +163,6 @@ anywhere in the system.
 - The radius is 45 nm (largest range 40 nm + worst-case 4.3 nm cell offset) for everyone, whatever range they choose. The one exception: when the
   airport nearest the grid cell reports poor visibility, the camera view asks for less, in 5 nm steps. That depends on
   the public weather, on the grid cell, and on whether IMC reduction is on, the 3D view is open or the phone is high above the haze. It never carries a finer location.
-- `X-SkyTag-Auth: v1.<8-digit TOTP>` (RFC 6238, 30 s) proves a request comes from SkyTag, so only the app
-  steers where the forecaster spends its adsb.lol queries. Every copy shares the secret, so the code is
-  the same for all users at any moment and identifies no one. The secret is supplied at build time
-  (`skytag.authSecret` in `local.properties`) and is not in the repo.
 - Android's default User-Agent includes the phone model and build; the app replaces it with
   `SkyTag/1`. No cookies, IDs or API keys. The only query parameter is `path=1` (traffic only), the same for
   everyone, which returns forecast paths for all aircraft in the area (never just the one tapped).
@@ -192,10 +188,10 @@ anywhere in the system.
   the phone for a bright spot (`camera/CameraPreview.kt`, `geo/SkyLock.kt`) and thrown away.
 
 **On the server** ([aircraft-position-forecaster](https://github.com/bradploeger/aircraft-position-forecaster))
-- Rounds every location to 0.1° again on arrival, writes no access log, and checks the TOTP without
-  storing it. nginx logging is off for the site.
+- Rounds every location to 0.1° again on arrival and writes no access log. nginx logging is off for the site.
 - Records demand only as which of its 21 query regions was requested, and when.
-- Queries adsb.lol itself for whole 250 NM regions; no user request, location or IP address is passed on.
+- Queries adsb.lol itself for the whole lower 48 at once (or whole 250 NM regions as a fallback); no user request,
+  location or IP address is passed on.
 
 **What can't be promised.** The server has to see each user's IP address to answer the request; it
 doesn't store or log it. Google Play and Android themselves collect data under Google's terms,

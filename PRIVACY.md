@@ -16,8 +16,8 @@ saved or sent anywhere.
 To fetch nearby aircraft, the app sends a rough area to our traffic service, the Arkturis aircraft
 position forecaster: your location rounded to 0.1 degree (an area about 11 km across). This rough area
 is used only to answer that request and is not stored or logged. To decide where to fetch fresh data,
-the service counts which of 21 broad regions (each about 500 nautical miles across) SkyTag users have
-viewed in the last 15 minutes. That count records only the region and the time.
+the service counts which of 21 broad regions (each about 500 nautical miles across) people have asked
+about in the last 15 minutes. That count records only the region and the time.
 
 **Clouds and haze.** To gray out aircraft that are probably above the clouds, and leave out ones lost in haze, the app asks the same service for airport weather reports near the same
 rough area, every few minutes. Our service downloads all of those reports from the U.S. National Weather Service at once, so the
@@ -32,10 +32,6 @@ aircraft you can pick are within about 50 nautical miles of you.) Map files are 
 While the 3D view is open, the app also asks our own service for 3D clouds and rain around that same area (rounded to 0.1°),
 every 5 minutes. Our service builds them from data it downloads for the whole country at once (NOAA's GOES weather satellites,
 the National Weather Service's radar and airport reports), so none of those learn which area you're viewing.
-
-**App code.** Each request carries a time-based code (TOTP) that proves it comes from SkyTag. The code
-changes every 30 seconds and is the same for every copy of the app at that moment, so it can't
-identify you or your phone. The service only checks it and never stores or logs it.
 
 **Camera.** The camera image is shown on your screen behind the aircraft labels. While you
 sight the sun or moon to calibrate the compass, the app also looks at it for a bright spot, on your phone. It is never
