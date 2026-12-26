@@ -19,6 +19,12 @@ is used only to answer that request and is not stored or logged. To decide where
 the service counts which of 21 broad regions (each about 500 nautical miles across) people have asked
 about in the last 15 minutes. That count records only the region and the time.
 
+For its public status page, the service also counts how many requests of each type it answers each hour
+(for example "aircraft near a point" or "airport cloud reports"), for the last 24 hours. That's all it keeps
+about a request: no location, IP address, time finer than the hour, or anything else. You can see exactly
+what it collects, live, on the status page at <https://ads-b.arkturis.com/status>, and the raw data behind it
+at <https://ads-b.arkturis.com/v2/status>.
+
 **Clouds and haze.** To gray out aircraft that are probably above the clouds, and leave out ones lost in haze, the app asks the same service for airport weather reports near the same
 rough area, every few minutes. Our service downloads all of those reports from the U.S. National Weather Service at once, so the
 Weather Service learns nothing about you. You can turn this off in Setup.
