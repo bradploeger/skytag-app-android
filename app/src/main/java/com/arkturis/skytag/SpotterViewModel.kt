@@ -37,7 +37,7 @@ enum class TrafficStatus { WaitingForLocation, Loading, Live, Error,
     Paused }
 
 class SpotterViewModel(app: Application) : AndroidViewModel(app) {
-    private val client = AdsbClient(authSecretHex = BuildConfig.SKYTAG_AUTH_SECRET)
+    private val client = AdsbClient()
 
     var user by mutableStateOf<UserPosition?>(null)
         private set

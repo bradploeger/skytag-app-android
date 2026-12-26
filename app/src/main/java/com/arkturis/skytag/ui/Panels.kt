@@ -215,6 +215,7 @@ fun SettingsSheet(
     onAlert: (ContactAlert, long: Boolean) -> Unit = { _, _ -> },
 ) {
     val c = LocalPfd.current
+    val ctx = LocalContext.current
     val sliderColors = SliderDefaults.colors(thumbColor = c.target, activeTrackColor = c.target, inactiveTrackColor = c.border)
     PfdSheet("Setup", onDismiss, "Saved on this phone only and never sent anywhere.") {
             Section("STATUS")
@@ -349,18 +350,20 @@ fun SettingsSheet(
                 style = pfdText(12, c.text, bold = false),
             )
             Text(
-                "Each request also carries a code that proves it comes from SkyTag. It's a time-based code (TOTP) " +
-                    "that changes every 30 seconds and is the same for every copy of the app at that moment, so it " +
-                    "can't identify you or your phone. It only lets the forecaster spend its limited data budget on " +
-                    "areas SkyTag users are looking at.",
-                style = pfdText(12, c.text, bold = false),
-            )
-            Text(
                 "The app has no accounts, analytics, ads or crash reporting, and records nothing from the camera. " +
                     "The only thing it saves is these settings and your compass calibration, on this phone; they " +
                     "aren't sent anywhere or included in phone backups, and uninstalling the app deletes them.",
                 style = pfdText(12, c.text, bold = false),
             )
+            Text(
+                "For its public status page, the forecaster counts how many requests of each type it answers each " +
+                    "hour, and keeps nothing else about them: no location, IP address or exact time. You can see " +
+                    "exactly what it counts, live.",
+                style = pfdText(12, c.text, bold = false),
+            )
+            Softkey("SEE WHAT THE FORECASTER COUNTS  ›", Modifier.fillMaxWidth()) {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(STATUS_URL))) }
+            }
             Text(
                 "Positions come from volunteer ADS-B receivers and other public data and can be missing, delayed " +
                     "or wrong. Forecast paths are shown only for aircraft with flight-plan data; other aircraft are " +
@@ -381,6 +384,9 @@ fun SettingsSheet(
 
 /** Brad's manifesto in full. The app links to it rather than bundling a copy that can fall behind. */
 internal const val MANIFESTO_URL = "https://bradploeger.com/manifesto/"
+
+/** The forecaster's public status page: everything it counts, live. */
+internal const val STATUS_URL = "https://ads-b.arkturis.com/status"
 
 @Composable
 private fun Section(title: String) {

@@ -16,8 +16,8 @@ import kotlin.math.ceil
 
 /**
  * The app's only network calls, all to the Arkturis aircraft position forecaster: "aircraft within R nm of this grid cell",
- * every few minutes "airport cloud reports near this grid cell" (without `path` or the X-SkyTag-Auth header), and while the
- * 3D view is open, every 5 minutes "3D clouds and rain around the 3D view's grid cell" ([fetchCloud3d], also unsigned).
+ * every few minutes "airport cloud reports near this grid cell" (without `path`), and while the
+ * 3D view is open, every 5 minutes "3D clouds and rain around the 3D view's grid cell" ([fetchCloud3d]).
  *
  * What a request carries, and nothing else:
  *  - the cell centre, at 0.1-degree precision (it only accepts a [CoarseCell]);
@@ -27,8 +27,6 @@ import kotlin.math.ceil
  *    model, Android version and build number;
  *  - `path=1`, the same for every user, which asks for forecast paths. Paths come for all aircraft at
  *    once, so the service never learns which one the user tapped;
- *  - an X-SkyTag-Auth header ([RequestAuth]): a TOTP code that is the same for every copy of the app
- *    at any moment, so the server can tell SkyTag from bots without telling users apart;
  *  - no cookies, identifiers, API keys or other query parameters.
  * Responses are not cached on the phone.
  */
@@ -38,14 +36,10 @@ class RetryLaterException(val seconds: Long) : IOException("Traffic service busy
 /** One answer from the traffic service: the parsed aircraft, and the text it came from (the 3D view reads that itself). */
 class Feed(val aircraft: List<Aircraft>, val body: String)
 
-class AdsbClient(
-    private val baseUrl: String = FORECASTER_BASE,
-    /** Shared TOTP secret (hex) from the build; empty in development builds, which then send no code. */
-    private val authSecretHex: String = "",
-) {
+class AdsbClient(private val baseUrl: String = FORECASTER_BASE) {
 
     /** [seeNm]: nothing farther away than this can be seen in today's weather. */
-    suspend fun fetch(cell: CoarseCell, seeNm: Int? = null): Feed = get("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/${requestRadiusNm(seeNm)}?path=1", signed = true) { body, ageMs ->
+    suspend fun fetch(cell: CoarseCell, seeNm: Int? = null): Feed = get("$baseUrl/v2/point/${cell.latText}/${cell.lonText}/${requestRadiusNm(seeNm)}?path=1") { body, ageMs ->
         Feed(parse(body, System.currentTimeMillis() - ageMs), body)
     }
 
@@ -57,7 +51,7 @@ class AdsbClient(
      * the National Weather Service and NOAA in bulk.
      */
     suspend fun fetchClouds(cell: CoarseCell): CloudData =
-        get("$baseUrl/v2/clouds/${cell.latText}/${cell.lonText}/$CLOUDS_RADIUS_NM", signed = false) { body, _ -> CloudData(parseClouds(body), parseSat(body)) }
+        get("$baseUrl/v2/clouds/${cell.latText}/${cell.lonText}/$CLOUDS_RADIUS_NM") { body, _ -> CloudData(parseClouds(body), parseSat(body)) }
 
     /**
      * The forecaster's 3D clouds and rain (MSCLO) around a grid cell: its binary answer (see [Cloud3d]), or null outside the lower 48.
@@ -105,7 +99,7 @@ class AdsbClient(
         }
     }
 
-    private suspend fun <T> get(address: String, signed: Boolean, read: (body: String, ageMs: Long) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> get(address: String, read: (body: String, ageMs: Long) -> T): T = withContext(Dispatchers.IO) {
         val conn = URI(address).toURL().openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "GET"
@@ -115,7 +109,6 @@ class AdsbClient(
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept", "application/json")
-            if (signed) RequestAuth.header(authSecretHex, System.currentTimeMillis())?.let { conn.setRequestProperty(RequestAuth.HEADER, it) }
             val code = conn.responseCode
             if (code == 429 || code == 503) {
                 // The server (or the feed behind it) is out of quota and says when to come back.
