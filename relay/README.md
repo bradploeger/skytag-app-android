@@ -1,6 +1,6 @@
 # Live-traffic relay for Airspace 3D
 
-Brad's Toolbox runs its own copy at `https://ads-b.arkturis.com`, and the viewer uses it by
+Brad's Toolbox runs its own copy at `https://msclo.arkturis.com`, and the viewer uses it by
 default. You only need these steps to run a relay of your own, for example for a copy of the
 viewer hosted elsewhere.
 
@@ -54,7 +54,7 @@ worker and check:
 
 - **Settings → Observability**: Workers Logs **off**, Traces **off**. (In `wrangler.toml`, the
   equivalent is `[observability] enabled = false`.)
-- **Analytics & Logs → Logpush** (account and zone): no jobs that include this worker or `ads-b.arkturis.com`.
+- **Analytics & Logs → Logpush** (account and zone): no jobs that include this worker or `msclo.arkturis.com`.
 - Don't attach Tail Workers or use `wrangler tail` against production; both stream full requests.
 
 Cloudflare necessarily sees each visitor's IP address in order to answer the request. It does not

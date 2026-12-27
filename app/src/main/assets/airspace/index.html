@@ -320,7 +320,7 @@ if (document.documentElement.hasAttribute('data-app') || new URLSearchParams(loc
           <summary>Live data source</summary>
           <div>
             <p class="note">The free ADS-B feeds don't allow direct browser requests, so live traffic comes through this site's relay. To use your own instead (<a href="https://github.com/bradploeger/bradploeger.github.io/blob/main/tools/airspace/proxy/README.md" target="_blank" rel="noopener">setup</a>), enter its address. Leave it empty for the default.</p>
-            <label class="field">Relay address<input type="url" id="relay" placeholder="https://ads-b.arkturis.com (default)" spellcheck="false" autocomplete="off"></label>
+            <label class="field">Relay address<input type="url" id="relay" placeholder="https://msclo.arkturis.com (default)" spellcheck="false" autocomplete="off"></label>
             <label class="field">Update every
               <select id="every"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="20">20 seconds</option><option value="60">1 minute</option></select>
             </label>
@@ -539,12 +539,12 @@ const AIRLINES_URL = 'data/airlines.json';     // ICAO airline code -> [name, 1 
 const DEMO_URL = STORM_DEMO ? 'data/sample-storm-traffic.json' : 'data/sample-traffic-nyc.json';
 // Live traffic for this site: the ADS-B position forecaster's feed server (bradploeger/aircraft-position-forecaster).
 // A relay address typed in the panel overrides it (proxy/ has a Cloudflare Worker relay you can run yourself).
-const DEFAULT_RELAY = 'https://ads-b.arkturis.com';
+const DEFAULT_RELAY = 'https://msclo.arkturis.com';
 const STORM_FEED = DEFAULT_RELAY + '/v2/storms/';   // 3D radar around a point: storms.py in the same repo
 // 3D clouds around a point: cloud3d.py in the same repo (MSCLO). Its own name first, then the older one, kept once the first can't be reached.
 // ?cloudfeed= points a local test copy (localhost only) at another server.
 const CLOUD_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('cloudfeed');
-const CLOUD_FEEDS = CLOUD_TEST ? [CLOUD_TEST] : ['https://msclo.arkturis.com', DEFAULT_RELAY];
+const CLOUD_FEEDS = CLOUD_TEST ? [CLOUD_TEST] : [DEFAULT_RELAY];
 const KM_PER_FT = 0.0003048, KM_PER_NMI = 1.852, KM_PER_MI = 1.609344;
 const CLASS_A_FT = 18000, TOP_FT = 60000;
 

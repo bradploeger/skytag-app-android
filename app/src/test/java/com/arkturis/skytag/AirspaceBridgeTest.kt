@@ -78,7 +78,7 @@ class AirspaceBridgeTest {
         assertEquals("airspace/index.html", AirspaceBridge.assetPath("/index.html"))
         for (bad in listOf(null, "", "/", "/../secret", "/a/../../b", "/a b", "/%2e%2e/x")) assertNull(AirspaceBridge.assetPath(bad))
         assertEquals("text/javascript", AirspaceBridge.mimeType("airspace/vendor/three/three.module.min.js"))
-        assertFalse("ads-b.arkturis.com" in AirspaceBridge.ALLOWED_HOSTS)
+        assertFalse("msclo.arkturis.com" in AirspaceBridge.ALLOWED_HOSTS)
     }
 
     @Test fun bundledPageIsCompleteAndLoadsNoRemoteCode() {
