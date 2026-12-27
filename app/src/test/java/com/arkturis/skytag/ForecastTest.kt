@@ -57,6 +57,22 @@ class ForecastTest {
         assertEquals(a.positionAt(195_000L, 0.0, 0.0).lon, a.positionAt(400_000L, 0.0, 0.0).lon, 1e-12)
     }
 
+    @Test fun extrapolatedAsLongAsTheForecasterListsIt() {
+        // The forecaster queries every 5 minutes at quiet hours and says to keep observed aircraft 315 s.
+        val body = """{"observed_max_s":315,"ac":[{"hex":"o1","type":"observed","alt_baro":3000,"gs":100,"track":90,"lat":40.0,"lon":-74.0,"seen_pos":200},
+            {"hex":"o2","type":"observed","alt_baro":3000,"gs":100,"track":90,"lat":40.0,"lon":-74.0,"seen_pos":320}]}"""
+        val a = AdsbClient.parse(body, 100_000L).single()            // o2 is past it
+        assertEquals("o1", a.hex)
+        assertEquals(315.0, a.extrapolateMaxS, 1e-9)
+        val east = { ms: Long -> a.positionAt(ms, 0.0, 0.0).lon }
+        assertTrue(east(200_000L) > east(100_000L))                     // still moving 300 s after the report
+        assertEquals(east(215_000L), east(400_000L), 1e-12)              // held at 315 s
+        // Without it, the old 2 minutes; a silly value is limited to 15 minutes.
+        assertEquals(120.0, one(""","type":"observed"""").extrapolateMaxS, 1e-9)
+        val big = AdsbClient.parse("""{"observed_max_s":99999,"ac":[{"hex":"b1","type":"observed","lat":40.0,"lon":-74.0,"seen_pos":5}]}""", 0L).single()
+        assertEquals(900.0, big.extrapolateMaxS, 1e-9)
+    }
+
     @Test fun groundExtrapolatedSpeedlessStayPut() {
         val g = AdsbClient.parse("""{"ac":[{"hex":"g1","type":"observed","alt_baro":"ground","gs":15,"track":90,"lat":40.0,"lon":-74.0,"seen_pos":10}]}""", 100_000L).single()
         assertTrue(g.deadReckoned)                                        // taxiing: moved along too, at ground level

@@ -46,7 +46,8 @@ apps since 31 Aug 2026).
 Every 5 seconds while the app is on screen (20 in low power mode), it asks the forecaster for aircraft within 45 nm of
 your 0.1° grid cell, then works out on the phone where each one is relative to your exact position,
 moves aircraft with a forecast along their path between updates (others are extrapolated in a straight line from
-their last report, along its track at its ground speed and vertical rate, for the report's age), and projects them onto the screen using the camera's real focal length. On the Minimal skin, off-screen aircraft get arrows at the screen edge; pick one from
+their last report, along its track at its ground speed and vertical rate, for as long as the forecaster lists
+them: 105% of the time between its adsb.lol queries), and projects them onto the screen using the camera's real focal length. On the Minimal skin, off-screen aircraft get arrows at the screen edge; pick one from
 **CONTACTS** and an arrow guides you to it.
 
 **Look.** Every screen uses one design, modelled on a sci-fi warship console and matched to Airspace 3D: dark panels with cut

@@ -131,8 +131,15 @@ class AdsbClient(private val baseUrl: String = FORECASTER_BASE) {
         const val CLOUD3D_BASE = "https://msclo.arkturis.com"
         const val USER_AGENT = "SkyTag/1"
 
-        /** Aircraft without a forecast are shown at their last real position for at most this long, s. */
+        /**
+         * Aircraft without a forecast are shown for at most this long after their last report, s, when the answer
+         * doesn't say. The forecaster normally does, as "observed_max_s": 105% of the time between its adsb.lol
+         * queries, so an aircraft stays until the next query refreshes it.
+         */
         const val OBSERVED_MAX_S = 120.0
+
+        /** Most the answer's "observed_max_s" is believed, s (the forecaster keeps nothing older than 15 min). */
+        const val OBSERVED_MAX_LIMIT_S = 900.0
 
         /** Largest viewing range offered in the app, nm. */
         const val MAX_RANGE_NM = 40
@@ -181,6 +188,7 @@ class AdsbClient(private val baseUrl: String = FORECASTER_BASE) {
         fun parse(body: String, receivedAtMs: Long): List<Aircraft> {
             val root = JSONObject(body)
             val arr = root.optJSONArray("ac") ?: return emptyList()
+            val observedMax = root.num("observed_max_s")?.takeIf { it > 0 }?.coerceAtMost(OBSERVED_MAX_LIMIT_S) ?: OBSERVED_MAX_S
             val out = ArrayList<Aircraft>(arr.length())
             for (i in 0 until arr.length()) {
                 val a = arr.optJSONObject(i) ?: continue
@@ -191,7 +199,7 @@ class AdsbClient(private val baseUrl: String = FORECASTER_BASE) {
                 // "forecast": a position for right now along FAA route data (its last real report may be
                 // older). Anything else is a real report as of seen_pos, shown only while it is recent.
                 val forecast = a.str("type") == "forecast"
-                if (!forecast && seenPos > OBSERVED_MAX_S) continue
+                if (!forecast && seenPos > observedMax) continue
                 val reportMs = receivedAtMs - (seenPos * 1000).toLong()
                 val baroRaw = if (a.isNull("alt_baro")) null else a.opt("alt_baro")
                 val onGround = baroRaw is String && baroRaw.equals("ground", ignoreCase = true)
@@ -221,6 +229,7 @@ class AdsbClient(private val baseUrl: String = FORECASTER_BASE) {
                     positionTimeMs = if (forecast) receivedAtMs else reportMs,
                     reportTimeMs = reportMs,
                     path = if (forecast && !onGround) parsePath(a) else emptyList(),
+                    extrapolateMaxS = observedMax,
                 )
             }
             // The feed occasionally lists an aircraft twice (e.g. ADS-B and MLAT); keep the freshest.

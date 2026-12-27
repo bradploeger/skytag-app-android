@@ -5,7 +5,10 @@ import com.arkturis.skytag.geo.GeoPoint
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Longest an aircraft without a forecast is moved on from its last report, s (it isn't shown for longer than this). */
+/**
+ * Longest an aircraft without a forecast is moved on from its last report, s, when the forecaster doesn't say. It
+ * normally does ("observed_max_s": 105% of the time between its adsb.lol queries), and that is used instead.
+ */
 const val DR_MAX_S = 120.0
 
 private const val KT_TO_MPS = 1852.0 / 3600.0
@@ -48,6 +51,8 @@ data class Aircraft(
     val reportTimeMs: Long = positionTimeMs,
     /** Where the feed expects the aircraft to go, in time order, not including its position now. May be empty. */
     val path: List<PathPoint> = emptyList(),
+    /** Longest this aircraft is extrapolated from its last report, s: as long as the forecaster lists it. */
+    val extrapolateMaxS: Double = DR_MAX_S,
 ) {
     /** Best short name for a label. */
     val label: String get() = callsign ?: registration ?: hex.uppercase()
@@ -59,7 +64,7 @@ data class Aircraft(
      * Position at [nowMs]. Aircraft with a forecast [path] (the feed only sends one when it has FAA
      * flight-plan data) move along it, so markers move smoothly between feed updates. Every other
      * aircraft is extrapolated in a straight line from its last report: along its track at its ground speed,
-     * climbing or descending at its vertical rate, for the report's whole age (up to [DR_MAX_S]). Their reports
+     * climbing or descending at its vertical rate, for the report's whole age (up to [extrapolateMaxS], as long as the forecaster lists it). Their reports
      * are usually 5–20 s old, so without this they'd be drawn behind where they really are. Aircraft without
      * a speed and track stay where they were reported.
      *
@@ -71,7 +76,7 @@ data class Aircraft(
         val dt = (nowMs - positionTimeMs) / 1000.0
         return when {
             hasForecast -> pointAfter(dt.coerceIn(0.0, pathEndS), userHeightM, geoidSepM)
-            deadReckoned -> reckoned(dt.coerceIn(0.0, DR_MAX_S), userHeightM, geoidSepM)
+            deadReckoned -> reckoned(dt.coerceIn(0.0, extrapolateMaxS), userHeightM, geoidSepM)
             else -> pointAfter(0.0, userHeightM, geoidSepM)
         }
     }
