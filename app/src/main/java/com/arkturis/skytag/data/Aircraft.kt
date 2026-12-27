@@ -2,6 +2,14 @@ package com.arkturis.skytag.data
 
 import com.arkturis.skytag.geo.FT_TO_M
 import com.arkturis.skytag.geo.GeoPoint
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Longest an aircraft without a forecast is moved on from its last report, s (it isn't shown for longer than this). */
+const val DR_MAX_S = 120.0
+
+private const val KT_TO_MPS = 1852.0 / 3600.0
+private const val EARTH_M = 6_371_008.8
 
 /** A point on a forecast path: [tS] seconds after the aircraft's own position time, at [altFt] feet. */
 data class PathPoint(val tS: Double, val lat: Double, val lon: Double, val altFt: Double)
@@ -50,14 +58,37 @@ data class Aircraft(
     /**
      * Position at [nowMs]. Aircraft with a forecast [path] (the feed only sends one when it has FAA
      * flight-plan data) move along it, so markers move smoothly between feed updates. Every other
-     * aircraft stays exactly where it was last reported: no straight-line extrapolation.
+     * aircraft is extrapolated in a straight line from its last report: along its track at its ground speed,
+     * climbing or descending at its vertical rate, for the report's whole age (up to [DR_MAX_S]). Their reports
+     * are usually 5–20 s old, so without this they'd be drawn behind where they really are. Aircraft without
+     * a speed and track stay where they were reported.
      *
      * [userHeightM] and [geoidSepM] are only used to fill in heights the feed doesn't give:
      * aircraft on the ground are placed at the user's height, and pressure altitude is treated as
      * height above sea level and moved onto the ellipsoid with the local geoid separation.
      */
     fun positionAt(nowMs: Long, userHeightM: Double, geoidSepM: Double): GeoPoint {
-        return pointAfter(((nowMs - positionTimeMs) / 1000.0).coerceIn(0.0, pathEndS), userHeightM, geoidSepM)
+        val dt = (nowMs - positionTimeMs) / 1000.0
+        return when {
+            hasForecast -> pointAfter(dt.coerceIn(0.0, pathEndS), userHeightM, geoidSepM)
+            deadReckoned -> reckoned(dt.coerceIn(0.0, DR_MAX_S), userHeightM, geoidSepM)
+            else -> pointAfter(0.0, userHeightM, geoidSepM)
+        }
+    }
+
+    /** True when the position is extrapolated: no forecast, and a speed and track to go on. */
+    val deadReckoned: Boolean get() = !hasForecast && groundSpeedKt != null && trackDeg != null && groundSpeedKt > 0
+
+    /** The reported position moved [dt] seconds along the reported track and ground speed. */
+    private fun reckoned(dt: Double, userHeightM: Double, geoidSepM: Double): GeoPoint {
+        val base = pointAfter(0.0, userHeightM, geoidSepM)
+        val d = groundSpeedKt!! * KT_TO_MPS * dt
+        val t = Math.toRadians(trackDeg!!)
+        val la = lat + Math.toDegrees(d * cos(t) / EARTH_M)
+        val lo = lon + Math.toDegrees(d * sin(t) / (EARTH_M * cos(Math.toRadians(lat))))
+        val climbM = if (onGround) 0.0 else (verticalRateFpm ?: 0) / 60.0 * dt * FT_TO_M
+        val floorM = base.hM - (displayAltFt ?: 0) * FT_TO_M       // about sea level: never reckoned below it
+        return GeoPoint(la, lo, maxOf(base.hM + climbM, minOf(floorM, base.hM)))
     }
 
     /** How far ahead the forecast path runs (s after [positionTimeMs]); 0 without one. */
