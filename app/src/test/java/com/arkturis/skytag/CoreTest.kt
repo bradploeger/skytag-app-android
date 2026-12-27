@@ -109,15 +109,18 @@ class CoreTest {
         assertEquals(2400f * 5.5f / 7.4f, f, 0.01f)
     }
 
-    @Test fun noDeadReckoning() {
+    @Test fun deadReckoningWithoutForecast() {
         val ac = com.arkturis.skytag.data.Aircraft(
             hex = "abc123", callsign = "TEST1", registration = null, typeCode = null, typeDescription = null,
             operator = null, year = null, category = null, lat = 40.0, lon = -74.0, altGeomFt = 10_000, altBaroFt = 9_900,
             onGround = false, groundSpeedKt = 360.0, trackDeg = 90.0, verticalRateFpm = 2000, squawk = null,
             emergency = null, source = null, military = false, positionTimeMs = 0L,
         )
-        val p = ac.positionAt(10_000L, 0.0, 0.0) // no forecast path: stays at the reported position and height
-        assertEquals(40.0, p.lat, 1e-12); assertEquals(-74.0, p.lon, 1e-12)
-        assertEquals(10_000 * 0.3048, p.hM, 1e-6)
+        val p = ac.positionAt(10_000L, 0.0, 0.0) // no forecast path: 10 s east at 360 kt (1 nm), climbing 2,000 fpm
+        assertEquals(40.0, p.lat, 1e-9)
+        assertEquals(1852.0, (p.lon + 74.0) * Math.PI / 180 * 6_371_008.8 * Math.cos(Math.toRadians(40.0)), 0.5)
+        assertEquals((10_000 + 2000 / 6.0) * 0.3048, p.hM, 1e-6)
+        val parked = ac.copy(groundSpeedKt = null)
+        assertEquals(-74.0, parked.positionAt(10_000L, 0.0, 0.0).lon, 1e-12)
     }
 }

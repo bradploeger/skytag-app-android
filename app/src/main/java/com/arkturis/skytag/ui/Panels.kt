@@ -367,7 +367,8 @@ fun SettingsSheet(
             Text(
                 "Positions come from volunteer ADS-B receivers and other public data and can be missing, delayed " +
                     "or wrong. Forecast paths are shown only for aircraft with flight-plan data; other aircraft are " +
-                    "shown where they were last reported. Not for navigation.",
+                    "moved on from their last report along its track and speed, which is a guess if they've turned. " +
+                    "Not for navigation.",
                 style = pfdText(12, c.advisory, bold = false),
             )
             Section("ABOUT")

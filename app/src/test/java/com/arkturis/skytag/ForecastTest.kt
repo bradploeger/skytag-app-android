@@ -40,13 +40,36 @@ class ForecastTest {
         assertTrue(soon.path.isEmpty())
     }
 
-    @Test fun noStraightLineWithoutForecast() {
-        // Without FAA route data there is no forecast: no line ahead, and the aircraft stays where it was seen.
+    @Test fun deadReckonedWithoutForecast() {
+        // Without FAA route data there is no forecast line, but the aircraft is moved on along its track and speed.
         val a = one(""","type":"observed"""")
         assertTrue(a.pathAhead(75_000L, 0.0, 0.0).isEmpty())
-        val p = a.positionAt(160_000L, 0.0, 0.0) // 85 s after the report, at 360 kt
-        assertEquals(40.0, p.lat, 1e-12); assertEquals(-74.0, p.lon, 1e-12)
+        assertTrue(a.deadReckoned)
+        val p = a.positionAt(100_000L, 0.0, 0.0) // received now, reported 25 s ago, 360 kt due east
+        assertEquals(40.0, p.lat, 1e-9)
+        val eastM = (p.lon + 74.0) * Math.PI / 180 * 6_371_008.8 * Math.cos(Math.toRadians(40.0))
+        assertEquals(360 * 1852.0 / 3600 * 25, eastM, 1.0)  // 2.5 nm
         assertEquals(10_000 * 0.3048, p.hM, 1e-6)
+    }
+
+    @Test fun deadReckoningStopsAtTwoMinutes() {
+        val a = one(""","type":"observed"""")
+        assertEquals(a.positionAt(195_000L, 0.0, 0.0).lon, a.positionAt(400_000L, 0.0, 0.0).lon, 1e-12)
+    }
+
+    @Test fun groundExtrapolatedSpeedlessStayPut() {
+        val g = AdsbClient.parse("""{"ac":[{"hex":"g1","type":"observed","alt_baro":"ground","gs":15,"track":90,"lat":40.0,"lon":-74.0,"seen_pos":10}]}""", 100_000L).single()
+        assertTrue(g.deadReckoned)                                        // taxiing: moved along too, at ground level
+        assertTrue(g.positionAt(110_000L, 0.0, 0.0).lon > -74.0)
+        val s = AdsbClient.parse("""{"ac":[{"hex":"s1","type":"observed","alt_baro":3000,"lat":40.0,"lon":-74.0,"seen_pos":10}]}""", 100_000L).single()
+        assertEquals(-74.0, s.positionAt(110_000L, 0.0, 0.0).lon, 1e-12)
+    }
+
+    @Test fun climbCarriedOnForTheWholeAge() {
+        val a = AdsbClient.parse("""{"ac":[{"hex":"c1","type":"observed","alt_baro":3000,"gs":120,"track":0,"baro_rate":1200,"lat":40.0,"lon":-74.0,"seen_pos":60}]}""", 100_000L).single()
+        assertEquals((3000 + 1200) * 0.3048, a.positionAt(100_000L, 0.0, 0.0).hM, 1e-6)  // 60 s of 1,200 fpm
+        val d = AdsbClient.parse("""{"ac":[{"hex":"d1","type":"observed","alt_baro":200,"gs":120,"track":0,"baro_rate":-1500,"lat":40.0,"lon":-74.0,"seen_pos":30}]}""", 100_000L).single()
+        assertEquals(0.0, d.positionAt(100_000L, 0.0, 0.0).hM, 1e-6)                        // not reckoned below sea level
     }
 
     @Test fun observedOnlyWhileRecent() {
