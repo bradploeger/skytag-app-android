@@ -50,8 +50,7 @@ class Cloud3dTest {
         assertTrue(AirspaceBridge.options(true, com.arkturis.skytag.view3d.Map3d.NONE, 30).contains("clouds:true"))
     }
 
-    @Test fun asksTheCloudNameFirst() {
-        assertEquals("https://msclo.arkturis.com", AdsbClient.CLOUD3D_BASE)
-        assertEquals("https://ads-b.arkturis.com", AdsbClient.FORECASTER_BASE)
+    @Test fun asksMsclo() {
+        assertEquals("https://msclo.arkturis.com", AdsbClient.FORECASTER_BASE)
     }
 }

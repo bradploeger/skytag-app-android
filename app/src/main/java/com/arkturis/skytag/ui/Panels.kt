@@ -387,7 +387,7 @@ fun SettingsSheet(
 internal const val MANIFESTO_URL = "https://bradploeger.com/manifesto/"
 
 /** The forecaster's public status page: everything it counts, live. */
-internal const val STATUS_URL = "https://ads-b.arkturis.com/status"
+internal const val STATUS_URL = "https://msclo.arkturis.com/status"
 
 @Composable
 private fun Section(title: String) {

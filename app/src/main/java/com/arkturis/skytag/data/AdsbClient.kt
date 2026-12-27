@@ -55,23 +55,11 @@ class AdsbClient(private val baseUrl: String = FORECASTER_BASE) {
 
     /**
      * The forecaster's 3D clouds and rain (MSCLO) around a grid cell: its binary answer (see [Cloud3d]), or null outside the lower 48.
-     * Asked of the server's own name first, then its older one, which is kept once the first doesn't resolve.
      * [RetryLaterException] while the server is still building its first picture.
      */
     suspend fun fetchCloud3d(cell: CoarseCell, radiusNm: Int): ByteArray? = withContext(Dispatchers.IO) {
-        for (i in cloudBase until cloudBases.size) {
-            try {
-                return@withContext getBytes("${cloudBases[i]}/v2/clouds/3d/${cell.latText}/${cell.lonText}/$radiusNm")
-            } catch (e: java.net.UnknownHostException) {
-                if (i == cloudBases.size - 1) throw e
-                cloudBase = i + 1
-            }
-        }
-        null
+        getBytes("$baseUrl/v2/clouds/3d/${cell.latText}/${cell.lonText}/$radiusNm")
     }
-
-    private val cloudBases = if (baseUrl == FORECASTER_BASE) listOf(CLOUD3D_BASE, FORECASTER_BASE) else listOf(baseUrl)
-    @Volatile private var cloudBase = 0
 
     private fun getBytes(address: String): ByteArray? {
         val conn = URI(address).toURL().openConnection() as HttpURLConnection
@@ -126,9 +114,7 @@ class AdsbClient(private val baseUrl: String = FORECASTER_BASE) {
     }
 
     companion object {
-        const val FORECASTER_BASE = "https://ads-b.arkturis.com"
-        /** The same server under the name for its clouds (Mesoscale Satellite Cloud Layer Observations), once that name is live. */
-        const val CLOUD3D_BASE = "https://msclo.arkturis.com"
+        const val FORECASTER_BASE = "https://msclo.arkturis.com"
         const val USER_AGENT = "SkyTag/1"
 
         /** Aircraft without a forecast are shown at their last real position for at most this long, s. */

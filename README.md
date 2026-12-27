@@ -3,7 +3,7 @@
 A "star finder" for aircraft: hold up your phone and live aircraft are labelled in the camera view.
 Tap a label for the flight's details. Android first (Kotlin + Jetpack Compose); iOS later.
 
-Traffic comes from the Arkturis aircraft position forecaster (`https://ads-b.arkturis.com`,
+Traffic comes from MSCLO, the Arkturis aircraft position forecaster (`https://msclo.arkturis.com`,
 [aircraft-position-forecaster](https://github.com/bradploeger/aircraft-position-forecaster)), which
 gathers positions and flight plans from several public sources, including adsb.lol, and also feeds
 Airspace 3D on Brad's Projects. Forecast paths come only from flight-plan data; other airborne aircraft
