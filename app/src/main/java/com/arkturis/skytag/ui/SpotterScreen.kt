@@ -63,12 +63,15 @@ import com.arkturis.skytag.camera.CameraPreview
 import com.arkturis.skytag.camera.PreviewReader
 import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.GeoPoint
+import com.arkturis.skytag.geo.Platform
 import com.arkturis.skytag.geo.TrafficFilter
 import com.arkturis.skytag.sensors.LocationTracker
 import com.arkturis.skytag.sensors.OrientationTracker
 import kotlinx.coroutines.delay
 
 private const val COMPASS_MSG = "COMPASS CAL – TAP FOR HELP"
+private const val ALIGN_LOST_MSG = "PLATFORM RESET – TAP TO REALIGN"
+private const val ALIGN_CHECK_MSG = "GYROS PAUSED – CHECK ALIGNMENT"
 
 @Composable
 fun SpotterScreen(
@@ -79,7 +82,7 @@ fun SpotterScreen(
 ) {
     val ctx = LocalContext.current
     val c = LocalPfd.current
-    val orientation = remember { OrientationTracker(ctx) }
+    val orientation = vm.orientation
     val location = remember { LocationTracker(ctx) { vm.onLocation(it) } }
     var lens by vm::lens
     val frame = remember { OverlayFrame() }
@@ -87,21 +90,29 @@ fun SpotterScreen(
     var showList by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showCompassHelp by rememberSaveable { mutableStateOf(false) }
+    var showAlign by rememberSaveable { mutableStateOf(false) }
     var showWeather by rememberSaveable { mutableStateOf(false) }
     var ask3d by rememberSaveable { mutableStateOf(false) }
     var sighting by vm::sighting   // kept there so turning the phone doesn't end it
     LaunchedEffect(Unit) { sighting?.restart() }   // the marker's place was for the old screen shape
     var launchPrompt by remember { mutableStateOf<Astro.Body?>(null) }
-    // Once per launch, after saved settings and a location fix are in: offer a sighting if the sun or moon is up.
+    var launchAlign by remember { mutableStateOf(false) }
+    // Once per launch, after saved settings are in. With a gyro: offer to align the platform (sun or moon if one is up,
+    // a known direction, or the compass). Without one: offer a sighting if the sun or moon is up.
     val hasFix = vm.user != null
     LaunchedEffect(vm.settingsLoaded, hasFix, cameraGranted) {
-        if (vm.launchSightPromptDone || !vm.settingsLoaded || !hasFix || !cameraGranted) return@LaunchedEffect
+        if (vm.launchSightPromptDone || !vm.settingsLoaded) return@LaunchedEffect
+        val gyro = orientation.hasGyro
+        if (!gyro && (!hasFix || !cameraGranted)) return@LaunchedEffect
+        // Give GPS a few seconds so the sun or moon can be offered; a fix arriving restarts this at once.
+        if (gyro && !hasFix) delay(6_000)
         vm.launchSightPromptDone = true
-        val u = vm.user ?: return@LaunchedEffect
-        if (vm.settings.askSightOnLaunch && sighting == null) {
-            launchPrompt = bodyToSight(System.currentTimeMillis(), u.lat, u.lon, u.heightM)
-        }
+        if (!vm.settings.askSightOnLaunch || sighting != null) return@LaunchedEffect
+        if (gyro) launchAlign = true
+        else vm.user?.let { u -> launchPrompt = bodyToSight(System.currentTimeMillis(), u.lat, u.lon, u.heightM) }
     }
+    // The sun or moon worth sighting now, if any (needs a fix and the camera).
+    fun sightable(): Astro.Body? = vm.user?.takeIf { cameraGranted }?.let { u -> bodyToSight(System.currentTimeMillis(), u.lat, u.lon, u.heightM) }
 
     // Low power mode: the setting, or Android's Battery Saver.
     val systemPowerSave = rememberSystemPowerSave()
@@ -192,7 +203,10 @@ fun SpotterScreen(
             top = {
                 // The Vector Scope display shows these beside its scope instead.
                 if (skin != Skin.SCOPE) DataBar(vm, frame, nowMs)
-                Advisories(vm, orientation, preciseLocation, cameraGranted, frame, nowMs, onCompassHelp = { showCompassHelp = true }, onWeather = { showWeather = true })
+                Advisories(
+                    vm, orientation, preciseLocation, cameraGranted, frame, nowMs,
+                    onCompassHelp = { showCompassHelp = true }, onWeather = { showWeather = true }, onAlign = { showAlign = true },
+                )
             },
             card = {
                 val session = sighting
@@ -200,7 +214,7 @@ fun SpotterScreen(
                     AutoLock(session, frame, reader)
                     val view = LocalView.current
                     val set = {
-                        applySighting(session, frame.sight, vm.settings)?.let {
+                        applySighting(session, frame.sight, vm.settings, orientation)?.let {
                             vm.settings = it
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
@@ -217,6 +231,7 @@ fun SpotterScreen(
                         onSkip = { session.step = SightingSession.Step.DONE; session.message = null },
                         onCancel = {
                             vm.settings = vm.settings.copy(headingOffsetDeg = session.before.headingOffsetDeg, scale = session.before.scale)
+                            session.platformBefore?.let { orientation.restore(it) }
                             sighting = null
                         },
                         onDone = { sighting = null },
@@ -271,6 +286,9 @@ fun SpotterScreen(
                 systemPowerSave = systemPowerSave,
                 canVibrate = ping.canVibrate, onAlert = ping::play,
                 onSight = { showSettings = false; sighting = startSighting(vm) },
+                hasGyro = orientation.hasGyro,
+                platformStatus = platformStatus(orientation),
+                onAlign = { showSettings = false; showAlign = true },
                 onManifesto = {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MANIFESTO_URL)))
                 },
@@ -290,6 +308,21 @@ fun SpotterScreen(
                 },
             )
         }
+        if (launchAlign || showAlign) {
+            val fromLaunch = launchAlign
+            AlignSheet(
+                orientation, nowMs, sightable(), askAgain = if (fromLaunch) vm.settings.askSightOnLaunch else null,
+                onSight = { again ->
+                    if (fromLaunch && !again) vm.settings = vm.settings.copy(askSightOnLaunch = false)
+                    launchAlign = false; showAlign = false
+                    sightable()?.let { sighting = SightingSession(it, vm.settings) }
+                },
+                onDone = { again ->
+                    if (fromLaunch && !again) vm.settings = vm.settings.copy(askSightOnLaunch = false)
+                    launchAlign = false; showAlign = false
+                },
+            )
+        }
         if (ask3d) {
             Allow3dSheet(
                 onAllow = { ask3d = false; vm.settings = vm.settings.copy(allow3d = true); vm.open3d() },
@@ -300,6 +333,7 @@ fun SpotterScreen(
             CompassHelpSheet(
                 orientation, nowMs, onDismiss = { showCompassHelp = false },
                 onSight = { showCompassHelp = false; sighting = startSighting(vm) },
+                onAlign = if (orientation.hasGyro) ({ showCompassHelp = false; showAlign = true }) else null,
             )
         }
     }
@@ -377,7 +411,7 @@ private fun Field(label: String, value: String) {
 @Composable
 private fun Advisories(
     vm: SpotterViewModel, orientation: OrientationTracker, precise: Boolean, cameraGranted: Boolean, frame: OverlayFrame, nowMs: Long,
-    onCompassHelp: () -> Unit = {}, onWeather: () -> Unit = {},
+    onCompassHelp: () -> Unit = {}, onWeather: () -> Unit = {}, onAlign: () -> Unit = {},
 ) {
     val c = LocalPfd.current
     val u = vm.user
@@ -386,6 +420,9 @@ private fun Advisories(
     val visibility = murk?.let { Fmt.visibility(it, frame.hazed) }
     val msgs = buildList {
         if (!orientation.available) add("NO ORIENTATION SENSOR – LABELS CAN'T BE AIMED" to c.warning)
+        if (orientation.alignmentLost) add(ALIGN_LOST_MSG to c.advisory)
+        else if (orientation.alignmentSuspect) add(ALIGN_CHECK_MSG to c.advisory)
+        else if (orientation.hasGyro && orientation.alignment == Platform.Source.NONE) add("ALIGNING PLATFORM…" to c.text)
         if (orientation.needsCalibration()) add(COMPASS_MSG to c.advisory)
         if (!precise) add("APPROX LOCATION – LABELS MAY BE OFF" to c.advisory)
         else if (u != null && (u.accuracyM ?: 0f) > 200f) add("GPS ACCURACY LOW" to c.advisory)
@@ -398,6 +435,7 @@ private fun Advisories(
         msgs.forEach { (text, color) ->
             val tap = when (text) {
                 COMPASS_MSG -> Modifier.clickable(onClick = onCompassHelp)
+                ALIGN_LOST_MSG, ALIGN_CHECK_MSG -> Modifier.clickable(onClickLabel = "Align the platform", onClick = onAlign)
                 visibility -> Modifier.clickable(onClickLabel = "Airport weather", onClick = onWeather)
                 else -> Modifier
             }

@@ -208,6 +208,11 @@ fun SettingsSheet(
     onCompassHelp: () -> Unit = {},
     gpsAccuracyM: Float? = null,
     onSight: () -> Unit = {},
+    /** The phone has a gyro, so the stable platform is in use. */
+    hasGyro: Boolean = false,
+    /** How the platform is aligned now, in words. */
+    platformStatus: String = "",
+    onAlign: () -> Unit = {},
     onManifesto: () -> Unit = {},
     systemPowerSave: Boolean = false,
     canVibrate: Boolean = true,
@@ -301,21 +306,38 @@ fun SettingsSheet(
             }
 
             Section("CALIBRATION")
-            Text(
-                "The most accurate way: sight the sun or moon. The app works out exactly where it is from your " +
-                    "position and the time, and you line its marker up with the real one. This sets the compass " +
-                    "and the scale.",
-                style = pfdText(12, c.text, bold = false),
-            )
-            Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
+            if (hasGyro) {
+                ValueRow("Platform", platformStatus)
+                Text(
+                    "SkyTag holds direction with the phone's gyros. It takes the compass once at the start; a sun or " +
+                        "moon sighting, or facing a known direction, replaces that. After that the compass isn't read, so " +
+                        "steel nearby can't move the labels. The sighting also sets the scale.",
+                    style = pfdText(12, c.text, bold = false),
+                )
+                Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
+                Softkey("ALIGN THE PLATFORM", Modifier.fillMaxWidth(), onClick = onAlign)
+            } else {
+                Text(
+                    "The most accurate way: sight the sun or moon. The app works out exactly where it is from your " +
+                        "position and the time, and you line its marker up with the real one. This sets the compass " +
+                        "and the scale.",
+                    style = pfdText(12, c.text, bold = false),
+                )
+                Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
+            }
             SwitchRow(
                 "Show the sun and moon", settings.showSunMoon,
                 note = "Marks them in the main view. If a marker isn't on the real sun or moon, aircraft labels " +
                     "are off by the same amount: time to sight again.",
             ) { onChange(settings.copy(showSunMoon = it)) }
-            SwitchRow("Ask to sight when the app opens", settings.askSightOnLaunch) { onChange(settings.copy(askSightOnLaunch = it)) }
+            SwitchRow(if (hasGyro) "Ask to align when the app opens" else "Ask to sight when the app opens", settings.askSightOnLaunch) {
+                onChange(settings.copy(askSightOnLaunch = it))
+            }
             Text(
-                "Or adjust by hand: point at an aircraft you can see. If its marker sits to one side, adjust the " +
+                if (hasGyro) "Compass trim corrects the compass for the first alignment at start, and a sighting soon " +
+                    "after a compass alignment sets it. It does nothing once the platform is aligned by a sighting or a " +
+                    "direction. If markers are right in the middle but drift apart toward the edges, adjust the scale."
+                else "Or adjust by hand: point at an aircraft you can see. If its marker sits to one side, adjust the " +
                     "compass. If markers are right in the middle but drift apart toward the edges, adjust the scale.",
                 style = pfdText(12, c.text, bold = false),
             )
@@ -475,7 +497,7 @@ private fun PaletteRow(p: PfdColors, selected: Boolean, onClick: () -> Unit) {
  * it has worked.
  */
 @Composable
-fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: () -> Unit, onSight: () -> Unit = {}) {
+fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: () -> Unit, onSight: () -> Unit = {}, onAlign: (() -> Unit)? = null) {
     val c = LocalPfd.current
     @Suppress("UNUSED_VARIABLE") val tick = nowMs   // recompose once a second for the live status
     val acc = orientation.magAccuracy
@@ -516,6 +538,12 @@ fun CompassHelpSheet(orientation: OrientationTracker, nowMs: Long, onDismiss: ()
                     "exactly where it is, draws a marker there, and you drag the marker onto the real one. A " +
                     "second sighting near the edge of the screen sets the scale. Both are saved on this phone.")
             Softkey("SIGHT THE SUN OR MOON", Modifier.fillMaxWidth(), onClick = onSight)
+            if (onAlign != null) {
+                HelpStep("OR SKIP THE COMPASS",
+                    "No sun or moon? Align the platform by facing a known direction (N, E, S or W) instead. The " +
+                        "compass is then not used at all.")
+                Softkey("ALIGN TO A DIRECTION", Modifier.fillMaxWidth(), onClick = onAlign)
+            }
             Text(
                 "The advisory comes from the phone's own report of how well its compass is calibrated. It appears " +
                     "after 3 seconds of poor readings and clears after 1 second of good ones.",

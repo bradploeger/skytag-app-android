@@ -190,7 +190,7 @@ fun Airspace3dScreen(vm: SpotterViewModel, orientation: OrientationTracker, came
             val cone = m?.let {
                 val w = screen.width.toFloat()
                 val h = screen.height.toFloat()
-                Projector(it, w, h, focalPx(w, h, vm.lens.takeIf { cameraGranted }, s.scale)).viewCone(u!!.declinationDeg + s.headingOffsetDeg)
+                Projector(it, w, h, focalPx(w, h, vm.lens.takeIf { cameraGranted }, s.scale)).viewCone(orientation.toSensorDeg(u!!.declinationDeg, s.headingOffsetDeg))
             }
             val js = AirspaceBridge.setViewer(u, cone, s.rangeNm)
             if (js != sent) { sent = js; web?.run(js) }

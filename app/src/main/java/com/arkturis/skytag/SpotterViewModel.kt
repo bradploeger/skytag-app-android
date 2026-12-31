@@ -23,6 +23,7 @@ import com.arkturis.skytag.geo.SatCloud
 import com.arkturis.skytag.privacy.CoarseCell
 import com.arkturis.skytag.view3d.AirspaceBridge
 import com.arkturis.skytag.privacy.CoarseLocation
+import com.arkturis.skytag.sensors.OrientationTracker
 import com.arkturis.skytag.sensors.UserPosition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,16 @@ class SpotterViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { store.clear() } }
     }
     var selectedHex by mutableStateOf<String?>(null)
+
+    /**
+     * Which way the phone points: the gyro stable platform. Kept here, not in the screen, so turning the phone (which
+     * rebuilds the screen) doesn't throw its alignment away.
+     */
+    val orientation = OrientationTracker(app)
+
+    override fun onCleared() {
+        orientation.release()
+    }
 
     /** The sun or moon sighting under way, if any. */
     var sighting by mutableStateOf<SightingSession?>(null)

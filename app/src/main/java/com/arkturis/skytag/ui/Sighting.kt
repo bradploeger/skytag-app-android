@@ -33,10 +33,12 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
 import com.arkturis.skytag.Settings
 import com.arkturis.skytag.camera.PreviewReader
+import com.arkturis.skytag.sensors.OrientationTracker
 import com.arkturis.skytag.geo.Astro
 import com.arkturis.skytag.geo.Calibration
 import com.arkturis.skytag.geo.Enu
 import com.arkturis.skytag.geo.BrightSpots
+import com.arkturis.skytag.geo.Platform
 import com.arkturis.skytag.geo.Projector
 import com.arkturis.skytag.geo.SkyLock
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,10 @@ class SightingSession(start: Astro.Body, val before: Settings) {
     var locked by mutableStateOf(false)
     /** The user has dragged the marker, so the app leaves it alone. */
     var byHand by mutableStateOf(false)
+    /** The gyro platform's alignment before this sighting moved it, to put back on CANCEL. */
+    var platformBefore: Platform.Snapshot? = null
+    /** This sighting aligned the gyro platform (rather than only trimming the compass). */
+    var alignedPlatform by mutableStateOf(false)
 
     fun dragBy(delta: Offset) { drag += delta; byHand = true; locked = false }
 
@@ -115,6 +121,8 @@ class SightFrame(
     val predicted: Offset?,
     val projector: Projector,
     val declinationDeg: Double,
+    /** What was added to true bearings to draw this frame (see OrientationTracker.toSensorDeg). */
+    val toSensorDeg: Double,
     val width: Float,
     val height: Float,
 )
@@ -337,6 +345,8 @@ fun SightingPanel(
                 "Aim the crosshair at the real ${bodyWord(session)}. $how"
             session.step == SightingSession.Step.SCALE ->
                 "Now tilt the phone until the real ${bodyWord(session)} sits in one of the dashed circles. $how Or skip this."
+            session.alignedPlatform -> "Done. The platform is aligned to the ${bodyWord(session)} and holds that by gyro, so " +
+                "nearby steel won't move it. Scale ${String.format(java.util.Locale.US, "%.2f", settings.scale)}×, saved on this phone."
             else -> "Done. Compass ${String.format(java.util.Locale.US, "%+.0f", settings.headingOffsetDeg)}°, " +
                 "scale ${String.format(java.util.Locale.US, "%.2f", settings.scale)}×. Saved on this phone."
         }
@@ -365,7 +375,7 @@ private fun bodyWord(s: SightingSession) = if (s.body == Astro.Body.SUN) "sun" e
  * Applies a SET press. Returns the new settings, or null with [SightingSession.message] explaining
  * why nothing changed.
  */
-fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings): Settings? {
+fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings, orientation: OrientationTracker? = null): Settings? {
     session.message = null
     val pred = sf?.predicted
     if (sf == null || pred == null || pred.x.isNaN()) {
@@ -376,6 +386,7 @@ fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings)
     return when (session.step) {
         SightingSession.Step.HEADING -> {
             val measured = sf.projector.unproject(placed.x, placed.y).bearingDeg
+            if (orientation != null && orientation.hasGyro) return alignPlatform(session, sf, measured, settings, orientation)
             val off = Calibration.headingOffset(sf.sight.azimuthDeg, measured, sf.declinationDeg)
             if (abs(off) > Calibration.MAX_OFFSET_DEG) {
                 session.message = "The compass is more than 30° off. Do the figure 8 (see HELP) and try again."
@@ -404,6 +415,28 @@ fun applySighting(session: SightingSession, sf: SightFrame?, settings: Settings)
         SightingSession.Step.DONE -> null
     }
 }
+
+/**
+ * A sighting on a phone with a gyro: the platform turns so the body sits where it really is, however far off the compass
+ * was, and the gyros hold it from then on. When the platform was only just aligned by the compass, the sighting also
+ * shows how far off the compass read, and that's kept as the compass trim for the next start.
+ */
+private fun alignPlatform(session: SightingSession, sf: SightFrame, measured: Double, settings: Settings, orientation: OrientationTracker): Settings {
+    if (session.platformBefore == null) session.platformBefore = orientation.snapshot()
+    val fromCompass = orientation.alignment == Platform.Source.COMPASS &&
+        (orientation.alignedAgoMs() ?: Long.MAX_VALUE) < COMPASS_TRIM_WINDOW_MS
+    orientation.alignToSky(measured, sf.sight.azimuthDeg)
+    session.alignedPlatform = true
+    session.restart()
+    session.step = SightingSession.Step.SCALE
+    if (!fromCompass) return settings
+    // The frame was magnetic: what the compass trim would have had to be for this sighting.
+    val off = Calibration.headingOffset(sf.sight.azimuthDeg, measured, sf.declinationDeg)
+    return if (abs(off) <= Calibration.MAX_OFFSET_DEG) settings.copy(headingOffsetDeg = off.roundToInt().toFloat()) else settings
+}
+
+/** Gyro drift since a compass alignment makes it a poor guide to the compass trim after this long. */
+private const val COMPASS_TRIM_WINDOW_MS = 10 * 60_000L
 
 /** The body worth sighting right now (sun first), or null when neither is usefully above the horizon. */
 fun bodyToSight(nowMs: Long, lat: Double, lon: Double, heightM: Double): Astro.Body? {

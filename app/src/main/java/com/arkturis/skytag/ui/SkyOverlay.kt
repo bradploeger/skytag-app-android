@@ -133,8 +133,9 @@ fun SkyOverlay(
         val s = vm.settings
         val focal = focalPx(size.width, size.height, lens.takeIf { cameraOn }, s.scale)
         val projector = Projector(matrix, size.width, size.height, focal)
-        // The sensor's "north" is magnetic north; rotate true-north vectors into that frame, plus the user's trim.
-        val toSensor = u.declinationDeg + s.headingOffsetDeg
+        // Rotate true-north vectors into the frame the phone's attitude is in: true north once the platform is aligned by
+        // a sighting or a known direction, else magnetic north plus the user's compass trim.
+        val toSensor = orientation.toSensorDeg(u.declinationDeg, s.headingOffsetDeg)
         val aim = projector.aim()
         out.aimAzDeg = ((aim.first + toSensor) % 360 + 360) % 360
         out.aimElDeg = aim.second
@@ -219,7 +220,7 @@ fun SkyOverlay(
             val sun = if (sighting.body == Astro.Body.MOON) Astro.sight(Astro.Body.SUN, now, u.lat, u.lon, u.heightM).dir else null
             val sp = projector.project(body.dir.rotatedBearing(toSensor))
             val sf = SightFrame(
-                body, if (sp.x.isNaN()) null else Offset(sp.x, sp.y), projector, u.declinationDeg, size.width, size.height,
+                body, if (sp.x.isNaN()) null else Offset(sp.x, sp.y), projector, u.declinationDeg, toSensor, size.width, size.height,
             )
             out.sight = sf
             drawSighting(sighting, sf, sun, toSensor, out.pxPerDeg, colors, measurer)
